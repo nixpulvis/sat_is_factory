@@ -102,7 +102,9 @@ class TestOptimal(unittest.TestCase):
             {
                 "stack_size": 100,
                 "platform_rate": 2400,
-                "rtd": 102.08 / 60,
+                # The wiki says 102.08, but that doesn't fit its own throughput:
+                # 3200 items / 2400 per min is 80 s, plus 27.08 s to dock.
+                "rtd": 107.08 / 60,
                 "throughput": 1793.08,
             },
             {
@@ -148,8 +150,10 @@ class TestOptimal(unittest.TestCase):
             self.assertAlmostEqual(
                 solution["loaded"], CAR_CAPACITY * solution["stack_size"]
             )
-            self.assertAlmostEqual(solution["rtd"], case["rtd"], delta=0.5)
-            self.assertAlmostEqual(solution["throughput"], case["throughput"], delta=1)
+            self.assertAlmostEqual(solution["rtd"], case["rtd"], delta=0.01 / 60)
+            self.assertAlmostEqual(
+                solution["throughput"], case["throughput"], delta=0.05
+            )
 
 
 # Minimizing to get >= throughput
