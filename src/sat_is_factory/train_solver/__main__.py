@@ -54,10 +54,9 @@ Source and sink
   The result says if the source moves completely and if the sink gets enough.
 
   The buffer is what the containers at each platform must hold to keep the
-  source or sink running while a train is docked, and how long they take to
-  recover. It isn't shown for an end that is fast enough to catch up between the
-  trains without one. This assumes that the platforms are balanced. In the game,
-  that can take some work.
+  source or sink running while a train is docked. It isn't shown for an end that
+  is fast enough to catch up between the trains without one. This assumes that
+  the platforms are balanced. In the game, that can take some work.
 
 In the game
   With more than one train, the answer assumes that they are evenly spaced. If
