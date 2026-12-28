@@ -79,67 +79,124 @@ class TestOutput(unittest.TestCase):
 
     # The examples of the README.
     def test_rtd_and_throughput(self):
-        _, out, _ = run("--rtd 9 --throughput 3000")
+        status, out, _ = run("--rtd 9 --throughput 3000")
+        self.assertEqual(status, 0)
         self.assertEqual(
             out,
             """\
-minimize cars, minimize trains, minimize throughput >= 3000.0
+Goal          at least 3000 items/min, with the fewest cars, then trains
 
-5 trains
-2 cars
-full with 3200 items in 32 stacks
-9 min 0.0 sec per round trip.
-4800 items/min maximum rate of platforms
-3555.56 items/min throughput (74.07% platform efficiency)
+Trains        5
+Cars          2 per train
+Round trip    9 min
+Load          3200 items per car (32 stacks, full)
+Throughput    3555.56 items/min (74.07% of the 4800 maximum)
 """,
         )
 
     def test_optimal(self):
-        _, out, _ = run("--stack 500 --platform 1560")
+        status, out, _ = run("--stack 500 --platform 1560")
+        self.assertEqual(status, 0)
         self.assertEqual(
             out,
             """\
-minimize cars, minimize trains, minimize rtd, optimal
+Goal          best round trip, with the fewest cars, then trains
 
-1 train
-1 car
-full with 16000 items in 32 stacks
-10 min 42.46 sec per round trip.
-1560 items/min maximum rate of platform
-1494.25 items/min throughput (95.78% platform efficiency)
+Trains        1
+Cars          1 per train
+Round trip    10 min 42.46 sec
+Load          16000 items per car (32 stacks, full)
+Throughput    1494.25 items/min (95.78% of the 1560 maximum)
 """,
         )
 
     def test_source_and_sink(self):
-        _, out, _ = run("--platform 960 --source 800 --sink 600 --rtd 5")
+        status, out, _ = run("--platform 960 --source 800 --sink 600 --rtd 5")
+        self.assertEqual(status, 0)
         self.assertEqual(
             out,
             """\
-minimize cars, minimize trains, minimize throughput >= 800.0
+Goal          at least 800 items/min, with the fewest cars, then trains
 
-1 train
-2 cars
-partially filled with 2000 items in 20 stacks (eventually filled)
-5 min 0.0 sec per round trip.
-1920 items/min maximum rate of platforms
-1280.0 items/min throughput (66.67% platform efficiency)
+Trains        1
+Cars          2 per train
+Round trip    5 min
+Load          2000 items per car (20 of 32 stacks), full over time
+Throughput    1280 items/min (66.67% of the 1920 maximum)
 
-800.0 items/min source rate (62.5% of throughput)
-source buffer would be full
-800.0 items/min available
-600.0 items/min sink rate (75.0% of available)
-136 items in sink buffers fills after 12.31 sec
+Source        800 items/min, 200 more than the sink takes
+  Buffer      fills up
+Sink          600 items/min, fully supplied
+  Buffer      136 items per platform, refills in 12.31 sec
 """,
         )
 
+    def assertLines(self, command, *lines):
+        _, out, _ = run(command)
+        for line in lines:
+            with self.subTest(command, line=line):
+                self.assertIn(line, out.splitlines())
+
+    def test_goal(self):
+        for command, goal in [
+            ("--rtd 9", "most throughput, with the fewest cars, then trains"),
+            ("--rtd 9 --cars 1", "most throughput, with the fewest trains"),
+            ("--rtd 9 --cars 1 --trains 1", "most throughput"),
+            (
+                "--throughput 1000 --minimize trains",
+                "at least 1000 items/min, with the fewest trains, then cars, "
+                "then the shortest round trip",
+            ),
+        ]:
+            self.assertLines(command, f"Goal          {goal}")
+
     def test_sink_larger_than_source(self):
-        _, out, _ = run("--source 600 --sink 1000 --rtd 5")
-        self.assertIn("271 items in source buffer empties after 9.03 sec", out)
-        self.assertIn("sink buffer would be empty", out)
+        self.assertLines(
+            "--source 600 --sink 1000 --rtd 5",
+            "Source        600 items/min, all of it moved",
+            "  Buffer      271 items per platform, empties in 9.03 sec",
+            "Sink          1000 items/min, 400 short",
+            "  Buffer      stays empty",
+        )
+
+    def test_source_larger_than_throughput(self):
+        self.assertLines(
+            "--source 3000 --throughput 1000 --rtd 5",
+            "Source        3000 items/min, 1720 more than the trains move",
+            "  Buffer      fills up",
+        )
+
+    def test_fluid(self):
+        self.assertLines(
+            "--fluid",
+            "Load          2400 m^3 per car (full)",
+            "Throughput    979.06 m^3/min (81.59% of the 1200 maximum)",
+        )
+        self.assertLines(
+            "--fluid --rtd 5 --source 800",
+            "Load          2000 m^3 per car (83.33% full)",
+        )
 
     def test_no_solution(self):
-        _, out, _ = run("--rtd 9 --throughput 100000")
-        self.assertIn("No solution found.", out)
+        for command, message in [
+            (
+                "--rtd 9 --throughput 100000",
+                "No setup with up to 10 trains of up to 10 cars moves "
+                "100000 items/min with 9 min round trips.\n"
+                "Try a higher --max-trains or --max-cars.",
+            ),
+            (
+                "--throughput 90000 --trains 1",
+                "No setup with 1 train of up to 10 cars moves 90000 items/min.\n"
+                "Try a higher --max-cars.",
+            ),
+            (
+                "--rtd 5 --trains 40",
+                "No time to dock 40 trains within 5 min round trips.",
+            ),
+        ]:
+            with self.subTest(command):
+                self.assertEqual(run(command), (message, "", ""))
 
 
 if __name__ == "__main__":

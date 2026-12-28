@@ -60,6 +60,11 @@ class Solver:
         self.source_rate = sink_rate if source_rate is None else source_rate
         self.sink_rate = source_rate if sink_rate is None else sink_rate
 
+        # The least throughput that is asked for, if any.
+        self.needed = self.args.throughput
+        if self.needed is None:
+            self.needed = self.source_rate
+
         if self.source_rate is None:
             self.fill_rate = self.drain_rate = self.throughput
         else:
@@ -136,8 +141,6 @@ class Solver:
         if self.args.cars is not None:
             self.opt.add(self.cars == self.args.cars)
 
-        self.info = []
-
         minimize = ["cars", "trains"]
         if self.args.minimize is not None:
             try:
@@ -148,13 +151,11 @@ class Solver:
                 )
             minimize.insert(0, self.args.minimize)
 
-        for var in minimize:
-            if getattr(self.args, var) is None:
-                self.info.append(f"minimize {var}")
-                self.opt.minimize(getattr(self, var))
+        self.minimized = [var for var in minimize if getattr(self.args, var) is None]
+        for var in self.minimized:
+            self.opt.minimize(getattr(self, var))
 
         if self.args.rtd is None:
-            self.info.append("minimize rtd")
             # NOTE: This is the same as:
             #
             #     self.opt.minimize(self.rtd)
@@ -168,30 +169,17 @@ class Solver:
     def optimize_station(self):
         self.opt.add(self.throughput > 0)  # pyright: ignore[reportOperatorIssue]
 
-        # If neither RTD or throughput are given, we can assume we want a
-        # solution for the optimal values of both.
-        if (
-            self.args.rtd is None
-            and self.args.throughput is None
-            and self.source_rate is None
-        ):
-            self.info.append("optimal")
-            self.opt.add(self.partial == self.full)
-        # If a throughput is given, we use that.
-        elif self.args.throughput is not None:
-            self.info.append(f"minimize throughput >= {self.args.throughput}")
-            self.opt.add(self.throughput >= self.args.throughput)
+        # If a throughput or a source (or sink) rate is given, we use that.
+        if self.needed is not None:
+            self.opt.add(self.throughput >= self.needed)
             self.opt.minimize(self.throughput)
-        # Otherwise we try to solve for the given source (or sink) rate.
-        elif self.source_rate is not None:
-            self.info.append(f"minimize throughput >= {self.source_rate}")
-            self.opt.add(self.throughput >= self.source_rate)
-            self.opt.minimize(self.throughput)
-        # If neither are given, but we have a round trip time, we find the
-        # maximum value.
-        else:
-            self.info.append("maximizing throughput")
+        # If only a round trip time is given, we find the maximum value.
+        elif self.args.rtd is not None:
             self.opt.maximize(self.throughput)
+        # If nothing is given, we can assume we want a solution for the optimal
+        # values of both.
+        else:
+            self.opt.add(self.partial == self.full)
 
     def optimize_source_sink(self):
         self.opt.add(self.source.rate == self.source_rate)
@@ -211,7 +199,6 @@ class Solver:
                 print("warning: absolute maximum car limit reached in solver")
 
             solution = {
-                "info": self.info,
                 "stack_size": value(self.stack_size),
                 "trains": value(self.trains),
                 "cars": value(self.cars),

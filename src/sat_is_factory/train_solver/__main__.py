@@ -1,10 +1,10 @@
 import argparse
-import math
 import sys
 
 from sat_is_factory.train_solver import Solver
+from sat_is_factory.train_solver.output import format_no_solution, format_solution
 from sat_is_factory.train_solver.train_solver import CAR_CAPACITY, FLUID_CAR_CAPACITY
-from sat_is_factory.util import fmt_time, pluralize, time
+from sat_is_factory.util import time
 
 HELP = """
 This program can be used to solve the train throughput equations for single or
@@ -38,7 +38,7 @@ train stations is sometimes needed to achieve maximum throughput when using the
 wait until fully loaded/unloaded option in game.
 
 It is impossible to achieve perfect platform efficiency due to the docking delay
-in the game, so don't expect to see (100% platform efficiency), this tool can
+in the game, so don't expect to see (100% of the maximum throughput), this tool can
 help you achieve 100% of source throughput however.
 
 Take note of the default values, which assume common stack sizes of 100 and
@@ -227,103 +227,17 @@ def set_additional_defaults(parser, args):
 
 def main():
     args = get_arguments()
+    unit = "m^3" if args.fluid else "items"
 
     try:
         solver = Solver(args)
-        print(", ".join(solver.info))
-        print()
-
         solution = solver.solve()
-        if solution is not None:
-            if args.fluid:
-                unit = "m^3"
-            else:
-                unit = "items"
-            print_solution(solution, unit)
-        else:
-            print("No solution found.")
-
     except (ValueError, RuntimeError) as e:
         sys.exit(f"Error: {e}")
 
-
-def print_solution(solution, unit):
-    print_train_solution(solution, unit)
-    print_station_solution(solution, unit)
-    if "source" in solution or "sink" in solution:
-        print()
-        print_io_solution(solution, unit)
-
-
-def print_train_solution(solution, unit):
-    if solution["loaded"] < CAR_CAPACITY * solution["stack_size"]:
-        loaded_kind = "partially filled"
-    else:
-        loaded_kind = "full"
-    print(pluralize("train", solution["trains"]))
-    print(pluralize("car", solution["cars"]))
-    stacks = math.ceil(solution["loaded"] / solution["stack_size"])
-    print(
-        f"{loaded_kind} with {round(solution['loaded'])} {unit}",
-        end="",
-    )
-    if unit == "items":
-        print(f" in {pluralize('stack', stacks)}", end="")
-    if (
-        "source" in solution
-        and "sink" in solution
-        and solution["fill_rate"] > solution["drain_rate"]
-    ):
-        print(" (eventually filled)", end="")
-    print()
-    print(f"{fmt_time(solution['rtd'])} per round trip.")
-
-
-def print_station_solution(solution, unit):
-    plural_platform = pluralize("platform", solution["cars"], name_only=True)
-    print(f"{solution['station_rate']} {unit}/min maximum rate of {plural_platform}")
-    efficiency_msg = f"{round(solution['efficiency'], 2)}% platform efficiency"
-    print(
-        f"{round(solution['throughput'], 2)} {unit}/min throughput ({efficiency_msg})"
-    )
-
-
-def print_io_solution(solution, unit):
-    plural_buffer = pluralize("buffer", solution["cars"], name_only=True)
-
-    if "source" in solution:
-        source_ratio_msg = (
-            f"{round(solution['source']['ratio'] * 100, 2)}% of throughput"
-        )
-        print(
-            f"{round(solution['source']['rate'], 2)} {unit}/min source rate ({source_ratio_msg})"
-        )
-        full = solution["source"]["rate"] > solution["drain_rate"]
-        if not full:
-            source_buffer_size = math.ceil(solution["source"]["buffer"]["size"])
-            source_buffer_time = fmt_time(solution["source"]["buffer"]["time"])
-            print(
-                f"{source_buffer_size} {unit} in source {plural_buffer} empties after {source_buffer_time}"
-            )
-        else:
-            print("source buffer would be full")
-
-    print(f"{round(solution['fill_rate'], 2)} {unit}/min available")
-
-    if "sink" in solution:
-        sink_ratio_msg = f"{round(solution['sink']['ratio'] * 100, 2)}% of available"
-        print(
-            f"{round(solution['sink']['rate'], 2)} {unit}/min sink rate ({sink_ratio_msg})"
-        )
-        empty = solution["sink"]["rate"] > solution["fill_rate"]
-        if not empty:
-            sink_buffer_size = math.ceil(solution["sink"]["buffer"]["size"])
-            sink_buffer_time = fmt_time(solution["sink"]["buffer"]["time"])
-            print(
-                f"{sink_buffer_size} {unit} in sink {plural_buffer} fills after {sink_buffer_time}"
-            )
-        else:
-            print("sink buffer would be empty")
+    if solution is None:
+        sys.exit(format_no_solution(solver, unit))
+    print(format_solution(solver, solution, unit))
 
 
 if __name__ == "__main__":

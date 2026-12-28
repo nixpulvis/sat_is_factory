@@ -1,6 +1,6 @@
 import unittest
 
-from sat_is_factory.util import fmt_time, pluralize, time
+from sat_is_factory.util import fmt_number, fmt_time, pluralize, time
 
 
 class TestTime(unittest.TestCase):
@@ -22,16 +22,24 @@ class TestTime(unittest.TestCase):
 
 
 class TestFormat(unittest.TestCase):
+    def test_fmt_number(self):
+        self.assertEqual(fmt_number(1793.0519), "1793.05")
+        self.assertEqual(fmt_number(62.5), "62.5")
+        self.assertEqual(fmt_number(1200.0), "1200")
+        self.assertEqual(fmt_number(100), "100")
+        self.assertEqual(fmt_number(0), "0")
+
     def test_fmt_time(self):
-        self.assertEqual(fmt_time(0.5), "30.0 sec")
-        self.assertEqual(fmt_time(5.0), "5 min 0.0 sec")
+        self.assertEqual(fmt_time(0.5), "30 sec")
+        self.assertEqual(fmt_time(5), "5 min")
+        self.assertEqual(fmt_time(5.5), "5 min 30 sec")
         self.assertEqual(fmt_time(10.7076), "10 min 42.46 sec")
-        self.assertEqual(fmt_time(1.99999), "2 min 0.0 sec")
+        self.assertEqual(fmt_time(1.99999), "2 min")
+        self.assertEqual(fmt_time(0), "0 sec")
 
     def test_pluralize(self):
         self.assertEqual(pluralize("train", 1), "1 train")
         self.assertEqual(pluralize("train", 2), "2 trains")
-        self.assertEqual(pluralize("buffer", 2, name_only=True), "buffers")
 
 
 if __name__ == "__main__":

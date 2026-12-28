@@ -249,8 +249,6 @@ class TestMinimizingThroughput(unittest.TestCase):
         solution_a = solver_a.solve()
         solver_b = Solver(TestArgs({**params, "cars": 1}))
         solution_b = solver_b.solve()
-        # Only one of them says that it minimized the cars.
-        del solution_a["info"], solution_b["info"]
         self.assertEqual(solution_a, solution_b)
 
     # Both took minutes or never ended when the RTD was a free variable.

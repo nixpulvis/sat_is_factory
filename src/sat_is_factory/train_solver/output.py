@@ -1,0 +1,154 @@
+"""The text that the command line prints for a solution."""
+
+import math
+
+from sat_is_factory.train_solver.train_solver import (
+    ABSOLUTE_MAX_CARS,
+    ABSOLUTE_MAX_TRAINS,
+    CAR_CAPACITY,
+    DOCK_DURATION,
+)
+from sat_is_factory.util import fmt_number, fmt_time, pluralize
+
+
+def format_solution(solver, solution, unit):
+    """Return the whole output as text. `unit` is "items" or "m^3"."""
+    sections = [
+        [field("Goal", format_goal(solver, unit))],
+        format_train(solution, unit),
+    ]
+    if "source" in solution:
+        sections.append(format_source(solution, unit) + format_sink(solution, unit))
+    return "\n\n".join("\n".join(lines) for lines in sections)
+
+
+def field(label, value):
+    return f"{label:<14}{value}"
+
+
+def format_rate(rate, unit):
+    return f"{fmt_number(rate)} {unit}/min"
+
+
+def format_goal(solver, unit):
+    if solver.needed is not None:
+        goal = f"at least {format_rate(solver.needed, unit)}"
+    elif solver.args.rtd is not None:
+        goal = "most throughput"
+    else:
+        goal = "best round trip"
+
+    if solver.minimized:
+        goal += f", with the fewest {', then '.join(solver.minimized)}"
+    if solver.needed is not None and solver.args.rtd is None:
+        goal += ", then the shortest round trip"
+    return goal
+
+
+def format_train(solution, unit):
+    maximum = fmt_number(solution["station_rate"])
+    efficiency = fmt_number(solution["efficiency"])
+    return [
+        field("Trains", solution["trains"]),
+        field("Cars", f"{solution['cars']} per train"),
+        field("Round trip", fmt_time(solution["rtd"])),
+        field("Load", format_load(solution, unit)),
+        field(
+            "Throughput",
+            f"{format_rate(solution['throughput'], unit)} "
+            f"({efficiency}% of the {maximum} maximum)",
+        ),
+    ]
+
+
+def format_load(solution, unit):
+    loaded = solution["loaded"]
+    capacity = CAR_CAPACITY * solution["stack_size"]
+    is_full = loaded >= capacity
+
+    if unit == "items":
+        stacks = math.ceil(loaded / solution["stack_size"])
+        if is_full:
+            filled = f"{stacks} stacks, full"
+        else:
+            filled = f"{stacks} of {CAR_CAPACITY} stacks"
+    elif is_full:
+        filled = "full"
+    else:
+        filled = f"{fmt_number(loaded / capacity * 100)}% full"
+
+    load = f"{round(loaded)} {unit} per car ({filled})"
+    # What the sink doesn't take stays behind until every car is full.
+    if not is_full and solution.get("fill_rate", 0) > solution.get("drain_rate", 0):
+        load += ", full over time"
+    return load
+
+
+def format_source(solution, unit):
+    source = solution["source"]
+    extra = source["rate"] - solution["drain_rate"]
+    if extra > 0:
+        sink_is_limit = solution["sink"]["rate"] <= solution["throughput"]
+        limit = "the sink takes" if sink_is_limit else "the trains move"
+        status = f"{fmt_number(extra)} more than {limit}"
+        buffer = "fills up"
+    else:
+        status = "all of it moved"
+        buffer = format_buffer(source["buffer"], unit, "empties")
+    return format_station("Source", source["rate"], status, buffer, unit)
+
+
+def format_sink(solution, unit):
+    sink = solution["sink"]
+    missing = sink["rate"] - solution["drain_rate"]
+    if missing > 0:
+        status = f"{fmt_number(missing)} short"
+        buffer = "stays empty"
+    else:
+        status = "fully supplied"
+        buffer = format_buffer(sink["buffer"], unit, "refills")
+    return format_station("Sink", sink["rate"], status, buffer, unit)
+
+
+def format_station(label, rate, status, buffer, unit):
+    return [
+        field(label, f"{format_rate(rate, unit)}, {status}"),
+        field("  Buffer", buffer),
+    ]
+
+
+def format_buffer(buffer, unit, change):
+    size = math.ceil(buffer["size"])
+    return f"{size} {unit} per platform, {change} in {fmt_time(buffer['time'])}"
+
+
+def format_no_solution(solver, unit):
+    """Say why there is no solution, and which arguments could help."""
+    args = solver.args
+    if args.trains and args.rtd and args.trains * DOCK_DURATION >= args.rtd:
+        trains = pluralize("train", args.trains)
+        return f"No time to dock {trains} within {fmt_time(args.rtd)} round trips."
+
+    trains = format_limit("train", args.trains, args.max_trains, ABSOLUTE_MAX_TRAINS)
+    cars = format_limit("car", args.cars, args.max_cars, ABSOLUTE_MAX_CARS)
+    message = f"No setup with {trains} of {cars}"
+    message += f" moves {format_rate(solver.needed, unit)}"
+    if args.rtd is not None:
+        message += f" with {fmt_time(args.rtd)} round trips"
+    message += "."
+
+    # Without a round trip time, more trains don't raise the throughput.
+    flags = []
+    if args.rtd is not None and (args.trains or args.max_trains) < ABSOLUTE_MAX_TRAINS:
+        flags.append("--trains" if args.trains else "--max-trains")
+    if (args.cars or args.max_cars) < ABSOLUTE_MAX_CARS:
+        flags.append("--cars" if args.cars else "--max-cars")
+    if flags:
+        message += f"\nTry a higher {' or '.join(flags)}."
+    return message
+
+
+def format_limit(name, count, maximum, absolute_maximum):
+    if count is not None:
+        return pluralize(name, count)
+    return f"up to {pluralize(name, min(maximum, absolute_maximum))}"
