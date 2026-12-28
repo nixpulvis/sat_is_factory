@@ -86,6 +86,8 @@ class Solver:
         #
         # That multiplies two variables, which is nonlinear and slow in Z3. Here
         # `trains` is a plain number in each constraint, so they are all linear.
+        # This only works because ABSOLUTE_MAX_TRAINS is reasonably small, as it
+        # adds one constraint for each possible number of trains.
         for trains in range(1, ABSOLUTE_MAX_TRAINS + 1):
             self.opt.add(
                 Implies(self.trains == trains, self.train_cars == trains * self.cars)
