@@ -132,7 +132,7 @@ Throughput    1280 items/min (66.67% of the 1920 maximum)
 
 Source        800 items/min, 200 more than the sink takes
 Sink          600 items/min, fully supplied
-  Buffer      136 items per platform to cover docking
+  Buffer      136 items per platform to cover docking, recovers in 12.31 sec
 ```
 
 ### Testing
