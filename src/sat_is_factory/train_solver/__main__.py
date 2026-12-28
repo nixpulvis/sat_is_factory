@@ -11,16 +11,21 @@ Work out how many trains and cars a route needs, or how much it can move.
 
 What it solves for depends on what you give:
 
-  nothing           the best round trip for a single train and car
-  --rtd             the most throughput within --max-trains and --max-cars
-  a rate            the smallest setup and shortest round trip that move it
-  --rtd and a rate  the smallest setup that moves it with that round trip
+  nothing
+      The best round trip for a single train and car.
+  --rtd
+      The most throughput within --max-trains and --max-cars.
+  --throughput, --source or --sink
+      The smallest setup and shortest round trip that move that many items/min.
+  --rtd, with --throughput, --source or --sink
+      The smallest setup that moves that many items/min with that round trip.
 
-The rate is --throughput, or else --source or --sink.
+If you give more than one of --throughput, --source and --sink, the setup is
+made for the first of them, in that order. --input is another name for --source.
 
 For a real route, measure the round trip and give it with --rtd. Without it the
-solver assumes that the route can be as short as it needs, so for a rate it
-always answers with a single train, unless you set --trains.
+solver assumes that the route can be as short as it needs, so a single train is
+always enough, unless you set --trains.
 
 The smallest setup has the fewest cars per train, and then the fewest trains.
 It's usually easier to add trains than cars, if there is no congestion. With
@@ -42,8 +47,7 @@ Platforms
 Source and sink
   The source is what goes into the loading platforms, and the sink is what comes
   out of the unloading platforms. If you give only one, the other is the same.
-  The setup is made to move all of the source, unless you give --throughput. The
-  result then says if that is enough for the sink.
+  The result says if the source moves completely and if the sink gets enough.
 
   The buffer is what the containers at each platform must hold to keep the
   source or sink running while a train is docked. This assumes that the
@@ -150,12 +154,14 @@ def get_arguments():
         type=time,
         help="Round trip duration, in minutes or as m:ss",
     )
-    route.add_argument("--throughput", type=float, help="Least throughput to reach")
+    route.add_argument(
+        "--throughput", type=float, help="Rate that the trains must be able to move"
+    )
 
     io = parser.add_argument_group("source and sink values")
     io.add_argument(
-        "--input",
         "--source",
+        "--input",
         type=float,
         dest="source_rate",
         help="Rate into the loading platform(s)",

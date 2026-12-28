@@ -53,12 +53,15 @@ What it solves for depends on what you give:
 | --- | --- |
 | nothing | the best round trip for a single train and car |
 | `--rtd` | the most throughput within `--max-trains` and `--max-cars` |
-| a rate | the smallest setup and shortest round trip that move it |
-| `--rtd` and a rate | the smallest setup that moves it with that round trip |
+| `--throughput`, `--source` or `--sink` | the smallest setup and shortest round trip that move that many items/min |
+| `--rtd`, with `--throughput`, `--source` or `--sink` | the smallest setup that moves that many items/min with that round trip |
 
-The rate is `--throughput`, or else `--source` or `--sink`. For a real route,
-measure the round trip duration (RTD) and give it with `--rtd`. Without it, a
-rate always gets a single train, unless you set `--trains`.
+If you give more than one of `--throughput`, `--source` and `--sink`, the setup is
+made for the first of them, in that order. `--input` is another name for
+`--source`.
+
+For a real route, measure the round trip duration (RTD) and give it with `--rtd`.
+Without it, a single train is always enough, unless you set `--trains`.
 
 The smallest setup has the fewest cars per train, and then the fewest trains.
 `--minimize trains` turns that around.
@@ -68,7 +71,7 @@ the game.
 
 ### Examples
 
-Find the trains and cars that a route needs to move a rate.
+Find the trains and cars that a route needs to reach a throughput.
 ```sh
 $ train-solver --rtd 9 --throughput 3000
 Goal          at least 3000 items/min, with the fewest cars, then trains
