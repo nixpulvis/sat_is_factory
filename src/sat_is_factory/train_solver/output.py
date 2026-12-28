@@ -115,11 +115,7 @@ def format_end(label, end, status, solution, unit):
     lines = [field(label, f"{format_rate(end['rate'], unit)}, {status}")]
     if needs_buffer(end, solution):
         size = math.ceil(end["buffer"]["size"])
-        buffer = f"{size} {unit} per platform to cover docking"
-        # With too much or too little to move, it never recovers completely.
-        if end["rate"] == solution["drain_rate"]:
-            buffer += f", recovers in {fmt_time(end['buffer']['time'])}"
-        lines.append(field("  Buffer", buffer))
+        lines.append(field("  Buffer", f"{size} {unit} per platform to cover docking"))
     return lines
 
 

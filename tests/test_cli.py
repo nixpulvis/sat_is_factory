@@ -118,7 +118,7 @@ class TestOutput(unittest.TestCase):
         self.assertSourceAndSink(
             "--sink 120 --rtd 5:30",
             "Source, sink  120 items/min, all of it moved",
-            "  Buffer      55 items per platform to cover docking, recovers in 1.43 sec",
+            "  Buffer      55 items per platform to cover docking",
         )
 
     def test_source_larger_than_sink(self):
@@ -126,14 +126,14 @@ class TestOutput(unittest.TestCase):
             "--source 240 --sink 120 --rtd 5:30",
             "Source        240 items/min, 120 more than the sink takes",
             "Sink          120 items/min, fully supplied",
-            "  Buffer      55 items per platform to cover docking, recovers in 1.43 sec",
+            "  Buffer      55 items per platform to cover docking",
         )
 
     def test_sink_larger_than_source(self):
         self.assertSourceAndSink(
             "--source 120 --sink 240 --rtd 5:30",
             "Source        120 items/min, all of it moved",
-            "  Buffer      55 items per platform to cover docking, recovers in 1.43 sec",
+            "  Buffer      55 items per platform to cover docking",
             "Sink          240 items/min, 120 short",
         )
 
@@ -142,7 +142,7 @@ class TestOutput(unittest.TestCase):
         self.assertSourceAndSink(
             "--source 120 --sink 125 --rtd 5:30",
             "Source        120 items/min, all of it moved",
-            "  Buffer      55 items per platform to cover docking, recovers in 1.43 sec",
+            "  Buffer      55 items per platform to cover docking",
             "Sink          125 items/min, 5 short",
             "  Buffer      57 items per platform to cover docking",
         )
