@@ -144,7 +144,7 @@ def format_no_solution(solver, unit):
     if (args.cars or args.max_cars) < ABSOLUTE_MAX_CARS:
         flags.append("--cars" if args.cars else "--max-cars")
     if flags:
-        message += f"\nTry a higher {' or '.join(flags)}."
+        message += f"\nA higher {' or '.join(flags)} may help."
     return message
 
 

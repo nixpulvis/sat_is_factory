@@ -183,12 +183,12 @@ Sink          600 items/min, fully supplied
                 "--rtd 9 --throughput 100000",
                 "No setup with up to 10 trains of up to 10 cars moves "
                 "100000 items/min with 9 min round trips.\n"
-                "Try a higher --max-trains or --max-cars.",
+                "A higher --max-trains or --max-cars may help.",
             ),
             (
                 "--throughput 90000 --trains 1",
                 "No setup with 1 train of up to 10 cars moves 90000 items/min.\n"
-                "Try a higher --max-cars.",
+                "A higher --max-cars may help.",
             ),
             (
                 "--rtd 5 --trains 40",
