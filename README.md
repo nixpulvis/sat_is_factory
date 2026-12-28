@@ -7,16 +7,16 @@ Using Python with [`z3-solver`](https://pypi.org/project/z3-solver/) for
 
 ## `train-solver`
 
-Consistent with https://satisfactory.wiki.gg/wiki/Tutorial:Train_throughput, but
-works with multiple trains and cars. See [the unit
-test](https://github.com/nixpulvis/sat_is_factory/blob/c66a67b8290bca102d4e243adf7c6d995ff53ef5/tests/test_train_solver.py#L76)
-which verifies this.
+Consistent with the maximum throughputs of
+https://satisfactory.wiki.gg/wiki/Tutorial:Train_throughput, but works with
+multiple trains and cars. See `test_wiki` in [the unit
+tests](tests/test_train_solver.py) which verifies this.
 
 For more information read the `--help` message.
 
 ### Setup
 
-Install the package.
+Install the package. It needs Python 3.10 or newer.
 
 ```sh
 pip3 install .
@@ -32,7 +32,9 @@ inside the venv.</summary>
 python3 -m venv .venv
 
 # Bash
-source .venv/bin/activate 
+source .venv/bin/activate
+# Git Bash (Windows)
+source .venv/Scripts/activate
 # Fish
 source .venv/bin/activate.fish
 # CMD (Windows)
@@ -46,11 +48,11 @@ source .venv/bin/activate.fish
 
 ```
 usage: train-solver [-h]
-  [--stack STACK]
+  [--stack STACK_SIZE]
   [--platform PLATFORM_RATE] [--fluid]
-  [--trains TRAINS] [--max-trains MAX_TRAINS] [--cars CARS] [--max-cars MAX_CARS] [--minimize MINIMIZE]
+  [--trains TRAINS] [--max-trains MAX_TRAINS] [--cars CARS] [--max-cars MAX_CARS] [--minimize {cars,trains}]
   [--rtd RTD] [--throughput THROUGHPUT]
-  [--source SOURCE_RATE] [--sink SINK_RATE]
+  [--source SOURCE_RATE | --input SOURCE_RATE] [--sink SINK_RATE]
 ```
 
 ### Examples
@@ -99,6 +101,7 @@ Sink          600 items/min, fully supplied
 ### Testing
 
 ```sh
+# In a venv on Windows, use `python` instead of `python3`.
 python3 -m unittest
 python3 -m unittest tests.test_train_solver.TestMaximizingThroughput.test_max_multiple_trains
 ```

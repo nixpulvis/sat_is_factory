@@ -12,24 +12,28 @@ multiple train/car setups.
 
 Depending on the input flags, the program will either:
 
-- Solve the optimal RTD and throughput, when neither are provided
-- Minimize the system while achieving a given --throughput
+- Solve the optimal RTD and throughput, when no rates or RTD are provided
+- Minimize the system while achieving a given --throughput (or --source rate)
 - Maximize the throughput for a given --rtd
 
-Throughput (--given by --throughput) is the total amount a train system can
+In every case it uses as few cars and trains as possible first, unless they are
+given by --cars and --trains.
+
+Throughput (given by --throughput) is the total amount a train system can
 handle with all trains and cars in the system. This value may be larger than the
 given --source and --sink values if specified.
 
 RTD (given by --rtd) is the Round Trip Duration for any one specific train. This
 is most easily measured by timing the duration of a train from "toot-to-toot".
 If there is congestion on the tracks, then an average should be used for closest
-results.
+results. It is in minutes, and can be written as 5.5, 5:30 or 1:02:30.
 
 The platform rate (given by --platform) is the total input/output rate for a
 single platform. This is usually 2x the speed of whatever kind of belt/pipe you
 have connected to it.
 
 The --source argument allows calculating source platform(s) buffer information.
+Without --throughput, it is also the least throughput to achieve.
 The --sink option further allows ensuring a final consistent rate to downstream
 consumers of the unloading platform(s). If you pass just --sink, it will set
 --source to be equal. These calculations assume each platform has the same
@@ -37,14 +41,15 @@ platform rate and that the source and sink are properly balanced. Balancing
 train stations is sometimes needed to achieve maximum throughput when using the
 wait until fully loaded/unloaded option in game.
 
-It is impossible to achieve perfect platform efficiency due to the docking delay
-in the game, so don't expect to see (100% of the maximum throughput), this tool can
-help you achieve 100% of source throughput however.
+A platform's belts or pipes stop while a train is docked. The buffer is how much
+a platform's container must hold to keep its source or sink running meanwhile.
+Because of this docking delay it is impossible to reach 100% of the maximum
+throughput. This tool can help you move 100% of the source rate however.
 
 Take note of the default values, which assume common stack sizes of 100 and
 maximum platform speeds of 2,400 items/min (or 1,200 m^3/min for fluids). There
 are also somewhat reasonable default maximum values for the number of trains and
-cars per train.
+cars per train, which can be raised to 50 at most.
 
 Use the `--minimize trains` flag if you wish to solve for routes with fewer
 trains while increasing the number of cars per train. The default is to minimize
@@ -92,7 +97,11 @@ PLATFORM_RATE_SENTINAL = PlatformRateSentinal()
 class Formatter(
     argparse.ArgumentDefaultsHelpFormatter, argparse.RawDescriptionHelpFormatter
 ):
-    pass
+    def _get_help_string(self, action):
+        # Only show defaults that say something.
+        if action.default is None or action.default is False:
+            return action.help
+        return super()._get_help_string(action)
 
 
 def get_arguments():
@@ -114,7 +123,7 @@ def get_arguments():
         type=int,
         dest="platform_rate",
         default=PLATFORM_RATE_SENTINAL,
-        help="Platform loading speed",
+        help="Rate of one platform, with both of its belts or pipes",
     )
     constants.add_argument(
         "--fluid",
@@ -143,16 +152,16 @@ def get_arguments():
         "--minimize",
         choices=["cars", "trains"],
         default="cars",
-        help="Prioritize minimizing either `trains`, `cars`",
+        help="Prioritize minimizing either `cars` or `trains`",
     )
 
     route = parser.add_argument_group("route constraints")
     route.add_argument(
-        "--rtd", type=time, help="Round trip duration, otherwise minimized"
+        "--rtd",
+        type=time,
+        help="Round trip duration in minutes or m:ss, otherwise minimized",
     )
-    route.add_argument(
-        "--throughput", type=float, help="Minimum throughput, otherise maximized"
-    )
+    route.add_argument("--throughput", type=float, help="Minimum throughput")
 
     io = parser.add_argument_group("source and sink values")
     io.add_argument(
@@ -160,13 +169,13 @@ def get_arguments():
         "--source",
         type=float,
         dest="source_rate",
-        help="Source input rate",
+        help="Rate into the loading platform(s)",
     )
     io.add_argument(
         "--sink",
         type=float,
         dest="sink_rate",
-        help="Output sink rate",
+        help="Rate out of the unloading platform(s)",
     )
 
     args = parser.parse_args()
