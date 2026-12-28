@@ -37,16 +37,14 @@ class Solver:
 
         self.trains = Int("trains")
         self.cars = Int("cars")
+        self.train_cars = Int("train_cars")  # trains * cars
         self.station_rate = self.platform_rate * self.cars
 
         # Cars docking per minute at the whole station, counting every train.
         # The equations below are linear in this, but not in the RTD.
         self.car_rate = Real("car_rate")
 
-        if self.args.rtd is None:
-            self.rtd = self.trains * self.cars / self.car_rate
-        else:
-            self.rtd = Real("rtd")
+        self.rtd = self.train_cars / self.car_rate
 
         # Train equations
         #
@@ -81,22 +79,22 @@ class Solver:
 
     def optimize_train(self):
         self.opt.add(self.car_rate > 0)
+
+        # The same as `train_cars == trains * cars`, but one linear equation for
+        # each number of trains, because Z3 is slow with a product of variables.
+        for trains in range(1, ABSOLUTE_MAX_TRAINS + 1):
+            self.opt.add(
+                Implies(self.trains == trains, self.train_cars == trains * self.cars)
+            )
+
         if self.args.rtd is not None:
             if self.args.rtd <= DOCK_DURATION:
                 raise ValueError(
                     "invalid rtd, docking alone takes "
                     f"{round(DOCK_DURATION * 60, 2)} seconds"
                 )
-            self.opt.add(self.rtd == self.args.rtd)
-            # The same as `car_rate * rtd == trains * cars`, but one linear
-            # equation for each number of trains, which Z3 always solves fast.
-            for trains in range(1, ABSOLUTE_MAX_TRAINS + 1):
-                self.opt.add(
-                    Implies(
-                        self.trains == trains,
-                        self.car_rate * self.args.rtd == trains * self.cars,
-                    )
-                )
+            # The same as `rtd == args.rtd`, without the division.
+            self.opt.add(self.car_rate * self.args.rtd == self.train_cars)
 
         for name, limit in [
             ("trains", ABSOLUTE_MAX_TRAINS),
