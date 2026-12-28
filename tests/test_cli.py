@@ -110,20 +110,48 @@ class TestOutput(unittest.TestCase):
         ]:
             self.assertLines(command, f"Goal          {goal}")
 
-    def test_sink_larger_than_source(self):
-        self.assertLines(
-            "--source 600 --sink 1000 --rtd 5",
-            "Source        600 items/min, all of it moved",
-            "  Buffer      271 items per platform, empties in 9.03 sec",
-            "Sink          1000 items/min, 400 short",
-            "  Buffer      stays empty",
+    def assertSourceAndSink(self, command, *lines):
+        _, out, _ = run(command)
+        self.assertEqual(out.split("\n\n")[-1].splitlines(), list(lines))
+
+    def test_equal_source_and_sink(self):
+        self.assertSourceAndSink(
+            "--sink 120 --rtd 5:30",
+            "Source, sink  120 items/min, all of it moved",
+            "  Buffer      55 items per platform, ready again in 1.43 sec",
         )
 
-    def test_source_larger_than_throughput(self):
-        self.assertLines(
+    def test_source_larger_than_sink(self):
+        self.assertSourceAndSink(
+            "--source 240 --sink 120 --rtd 5:30",
+            "Source        240 items/min, 120 more than the sink takes",
+            "Sink          120 items/min, fully supplied",
+            "  Buffer      55 items per platform, ready again in 1.43 sec",
+        )
+
+    def test_sink_larger_than_source(self):
+        self.assertSourceAndSink(
+            "--source 120 --sink 240 --rtd 5:30",
+            "Source        120 items/min, all of it moved",
+            "  Buffer      55 items per platform, ready again in 1.43 sec",
+            "Sink          240 items/min, 120 short",
+        )
+
+    # At 125 it can't make up for the time when a train is docked.
+    def test_sink_slightly_larger_than_source(self):
+        self.assertSourceAndSink(
+            "--source 120 --sink 125 --rtd 5:30",
+            "Source        120 items/min, all of it moved",
+            "  Buffer      55 items per platform, ready again in 1.43 sec",
+            "Sink          125 items/min, 5 short",
+            "  Buffer      57 items per platform, ready again in 1.49 sec",
+        )
+
+    def test_source_and_sink_larger_than_throughput(self):
+        self.assertSourceAndSink(
             "--source 3000 --throughput 1000 --rtd 5",
             "Source        3000 items/min, 1720 more than the trains move",
-            "  Buffer      fills up",
+            "Sink          3000 items/min, 1720 short",
         )
 
     def test_fluid(self):

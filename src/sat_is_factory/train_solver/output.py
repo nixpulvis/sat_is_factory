@@ -18,7 +18,7 @@ def format_solution(solver, solution, unit):
         format_train(solution, unit),
     ]
     if "source" in solution:
-        sections.append(format_source(solution, unit) + format_sink(solution, unit))
+        sections.append(format_source_and_sink(solution, unit))
     return "\n\n".join("\n".join(lines) for lines in sections)
 
 
@@ -86,42 +86,47 @@ def format_load(solution, unit):
     return load
 
 
-def format_source(solution, unit):
-    source = solution["source"]
-    extra = source["rate"] - solution["drain_rate"]
-    if extra > 0:
-        sink_is_limit = solution["sink"]["rate"] <= solution["throughput"]
+def format_source_and_sink(solution, unit):
+    source, sink = solution["source"], solution["sink"]
+    moved = solution["drain_rate"]
+    if source["rate"] == sink["rate"] == moved:
+        return format_end("Source, sink", source, "all of it moved", solution, unit)
+
+    if source["rate"] == moved:
+        source_status = "all of it moved"
+    else:
+        sink_is_limit = sink["rate"] == moved
         limit = "the sink takes" if sink_is_limit else "the trains move"
-        status = f"{fmt_number(extra)} more than {limit}"
-        buffer = "fills up"
+        extra = fmt_number(source["rate"] - moved)
+        source_status = f"{extra} more than {limit}"
+
+    if sink["rate"] == moved:
+        sink_status = "fully supplied"
     else:
-        status = "all of it moved"
-        buffer = format_buffer(source["buffer"], unit, "empties")
-    return format_station("Source", source["rate"], status, buffer, unit)
+        sink_status = f"{fmt_number(sink['rate'] - moved)} short"
 
-
-def format_sink(solution, unit):
-    sink = solution["sink"]
-    missing = sink["rate"] - solution["drain_rate"]
-    if missing > 0:
-        status = f"{fmt_number(missing)} short"
-        buffer = "stays empty"
-    else:
-        status = "fully supplied"
-        buffer = format_buffer(sink["buffer"], unit, "refills")
-    return format_station("Sink", sink["rate"], status, buffer, unit)
-
-
-def format_station(label, rate, status, buffer, unit):
     return [
-        field(label, f"{format_rate(rate, unit)}, {status}"),
-        field("  Buffer", buffer),
+        *format_end("Source", source, source_status, solution, unit),
+        *format_end("Sink", sink, sink_status, solution, unit),
     ]
 
 
-def format_buffer(buffer, unit, change):
-    size = math.ceil(buffer["size"])
-    return f"{size} {unit} per platform, {change} in {fmt_time(buffer['time'])}"
+def format_end(label, end, status, solution, unit):
+    lines = [field(label, f"{format_rate(end['rate'], unit)}, {status}")]
+    if needs_buffer(end, solution):
+        size = math.ceil(end["buffer"]["size"])
+        time = fmt_time(end["buffer"]["time"])
+        lines.append(
+            field("  Buffer", f"{size} {unit} per platform, ready again in {time}")
+        )
+    return lines
+
+
+def needs_buffer(end, solution):
+    """Without a buffer, the source or sink stops while a train is docked. That
+    is fine if it's fast enough to catch up between the trains."""
+    docked = DOCK_DURATION * solution["trains"] / solution["rtd"]
+    return end["rate"] * (1 - docked) < solution["drain_rate"]
 
 
 def format_no_solution(solver, unit):

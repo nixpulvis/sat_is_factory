@@ -131,9 +131,8 @@ Load          2000 items per car (20 of 32 stacks), full over time
 Throughput    1280 items/min (66.67% of the 1920 maximum)
 
 Source        800 items/min, 200 more than the sink takes
-  Buffer      fills up
 Sink          600 items/min, fully supplied
-  Buffer      136 items per platform, refills in 12.31 sec
+  Buffer      136 items per platform, ready again in 12.31 sec
 ```
 
 ### Testing
