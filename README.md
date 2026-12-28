@@ -62,10 +62,10 @@ minimize cars, minimize trains, minimize throughput >= 3000.0
 
 5 trains
 2 cars
-full with 3200 items (32 stacks)
+full with 3200 items in 32 stacks
 9 min 0.0 sec per round trip.
 4800 items/min total active rate of platforms
-3555.5556 items/min throughput (74.07% platform efficiency)
+3555.56 items/min throughput (74.07% platform efficiency)
 ```
 
 Solve for optimal RTD and throughput.
@@ -75,10 +75,10 @@ minimize cars, minimize trains, minimize rtd, optimal
 
 1 train
 1 car
-full with 16000 items (32 stacks)
+full with 16000 items in 32 stacks
 10 min 42.46 sec per round trip.
 1560 items/min total active rate of platform
-1494.2457 items/min throughput (95.78% platform efficiency)
+1494.25 items/min throughput (95.78% platform efficiency)
 ```
 
 Solve with source and sink rates.

@@ -1,8 +1,9 @@
 import argparse
 import math
+import sys
 
 from sat_is_factory.train_solver import Solver
-from sat_is_factory.train_solver.train_solver import CAR_CAPACITY
+from sat_is_factory.train_solver.train_solver import CAR_CAPACITY, FLUID_CAR_CAPACITY
 from sat_is_factory.util import fmt_time, pluralize, time
 
 HELP = """
@@ -57,7 +58,7 @@ until it's fully loaded/unloaded AND 0 seconds. A more generic method, if the
 train is partially loaded, or carrying other items, is to set the train to wait
 until one load/unload AND `RTD / number of trains` (TODO: test this).
 
-For pipes, use --fluid, which sets --stack size appropriately to 50.
+For pipes, use --fluid, which sets --stack size appropriately to 75.
 """
 
 
@@ -66,7 +67,7 @@ class StackSizeSentinal:
         return 100
 
     def fluids(self):
-        return 1600 / CAR_CAPACITY
+        return FLUID_CAR_CAPACITY // CAR_CAPACITY
 
     def __str__(self):
         return str(self.items())
@@ -83,6 +84,7 @@ class PlatformRateSentinal:
         return f"{self.item_rate()} items/min or {self.fluid_rate()} m^3/min"
 
 
+DEFAULT_MAX = 10
 STACK_SIZE_SENTINAL = StackSizeSentinal()
 PLATFORM_RATE_SENTINAL = PlatformRateSentinal()
 
@@ -125,15 +127,21 @@ def get_arguments():
         "--trains", type=int, help="Number of trains, otherwise minimized"
     )
     train.add_argument(
-        "--max-trains", type=int, default=10, help="Maximum number of trains"
+        "--max-trains",
+        type=int,
+        default=argparse.SUPPRESS,
+        help=f"Maximum number of trains (default: {DEFAULT_MAX}, or --trains if given)",
     )
     train.add_argument("--cars", type=int, help="Number of cars, otherwise minimized")
     train.add_argument(
-        "--max-cars", type=int, default=10, help="Maximum number of cars"
+        "--max-cars",
+        type=int,
+        default=argparse.SUPPRESS,
+        help=f"Maximum number of cars (default: {DEFAULT_MAX}, or --cars if given)",
     )
     train.add_argument(
         "--minimize",
-        type=str,
+        choices=["cars", "trains"],
         default="cars",
         help="Prioritize minimizing either `trains`, `cars`",
     )
@@ -163,21 +171,32 @@ def get_arguments():
 
     args = parser.parse_args()
 
+    check_positive(parser, args)
     set_io_defaults(args)
     set_additional_defaults(parser, args)
 
-    if args.source_rate is not None:
-        if args.source_rate == 0:
-            parser.error("--source cannot be 0")
-        elif args.source_rate < 0:
-            parser.error("--source cannot be negative")
-    if args.sink_rate is not None:
-        if args.sink_rate == 0:
-            parser.error("--sink cannot be 0")
-        elif args.sink_rate < 0:
-            parser.error("--sink cannot be negative")
-
     return args
+
+
+def check_positive(parser, args):
+    for flag, name in [
+        ("--stack", "stack_size"),
+        ("--platform", "platform_rate"),
+        ("--trains", "trains"),
+        ("--max-trains", "max_trains"),
+        ("--cars", "cars"),
+        ("--max-cars", "max_cars"),
+        ("--throughput", "throughput"),
+        ("--source", "source_rate"),
+        ("--sink", "sink_rate"),
+    ]:
+        value = getattr(args, name, None)
+        if not isinstance(value, (int, float)):
+            continue
+        if value == 0:
+            parser.error(f"{flag} cannot be 0")
+        elif value < 0:
+            parser.error(f"{flag} cannot be negative")
 
 
 def set_io_defaults(args):
@@ -186,6 +205,12 @@ def set_io_defaults(args):
 
 
 def set_additional_defaults(parser, args):
+    # A number given by hand may be larger than the default maximum.
+    if not hasattr(args, "max_trains"):
+        args.max_trains = max(DEFAULT_MAX, args.trains or 0)
+    if not hasattr(args, "max_cars"):
+        args.max_cars = max(DEFAULT_MAX, args.cars or 0)
+
     if args.fluid:
         if args.stack_size == STACK_SIZE_SENTINAL:
             args.stack_size = STACK_SIZE_SENTINAL.fluids()
@@ -218,8 +243,8 @@ def main():
         else:
             print("No solution found.")
 
-    except ValueError as e:
-        print(f"Error: {e}")
+    except (ValueError, RuntimeError) as e:
+        sys.exit(f"Error: {e}")
 
 
 def print_solution(solution, unit):

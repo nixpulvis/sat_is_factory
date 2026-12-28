@@ -31,6 +31,17 @@ class TestArguments(unittest.TestCase):
         self.assertEqual(args.platform_rate, 2400)
         self.assertEqual(args.rtd, 5.5)
 
+    def test_fluid_defaults(self):
+        args = parse("--fluid")
+        self.assertEqual(args.stack_size * 32, 2400)
+        self.assertEqual(args.platform_rate, 1200)
+
+    def test_default_maximum(self):
+        args = parse("--trains 12")
+        self.assertEqual((args.max_trains, args.max_cars), (12, 10))
+        args = parse("--cars 12 --max-trains 3")
+        self.assertEqual((args.max_trains, args.max_cars), (3, 12))
+
     def test_sink_sets_source(self):
         args = parse("--sink 600")
         self.assertEqual(args.source_rate, 600)
@@ -48,7 +59,19 @@ class TestArguments(unittest.TestCase):
         self.assertRejected("--fluid --stack 100", "cannot use --stack with --fluid")
         self.assertRejected("--source 0", "--source cannot be 0")
         self.assertRejected("--source 800 --sink -1", "--sink cannot be negative")
+        self.assertRejected("--sink -1", "--sink cannot be negative")
+        self.assertRejected("--throughput -5", "--throughput cannot be negative")
+        self.assertRejected("--trains 0", "--trains cannot be 0")
+        self.assertRejected("--platform 0", "--platform cannot be 0")
+        self.assertRejected("--minimize rtd", "--minimize")
         self.assertRejected("--rtd soon", "--rtd")
+        self.assertRejected("--rtd 5:30abc", "--rtd")
+
+    def test_error_status(self):
+        for command in ["--rtd 0.3", "--trains 5 --max-trains 3", "--trains 60"]:
+            with self.subTest(command):
+                status, _, _ = run(command)
+                self.assertIn("Error: ", status)
 
 
 class TestOutput(unittest.TestCase):

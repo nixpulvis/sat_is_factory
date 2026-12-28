@@ -2,17 +2,22 @@ import re
 
 
 def time(str):
-    match = re.search("(?P<minutes>\\d+):(?P<seconds>\\d+(\\.\\d+)?)", str)
+    """Parse minutes, minutes:seconds or hours:minutes:seconds into minutes."""
+    match = re.fullmatch(
+        "((?P<hours>\\d+):)?(?P<minutes>\\d+):(?P<seconds>[0-5]?\\d(\\.\\d+)?)", str
+    )
     if match:
+        hours = int(match.group("hours") or 0)
         minutes = int(match.group("minutes"))
         seconds = float(match.group("seconds"))
-        return minutes + seconds / 60.0
+        return hours * 60 + minutes + seconds / 60.0
     else:
         return float(str)
 
 
 def fmt_time(minutes):
-    m, s = divmod(minutes * 60, 60)
+    # Round first, so that 59.999 seconds becomes a minute and not 60.0 sec.
+    m, s = divmod(round(minutes * 60, 2), 60)
     m, s = int(m), round(s, 2)
     if m > 0:
         return f"{m} min {s} sec"

@@ -1,4 +1,7 @@
 import unittest
+from unittest import mock
+
+from z3 import unknown
 
 from sat_is_factory.train_solver import Solver
 from sat_is_factory.train_solver.train_solver import CAR_CAPACITY
@@ -127,10 +130,11 @@ class TestOptimal(unittest.TestCase):
                 "throughput": 2247.83,
             },
             {
-                "stack_size": 50,
+                # Fluid, 2400 m^3 in a car.
+                "stack_size": 75,
                 "platform_rate": 1200,
-                "rtd": 107.08 / 60,
-                "throughput": 896.52,
+                "rtd": 147.08 / 60,
+                "throughput": 979.06,
             },
         ]
         for case in cases:
@@ -230,8 +234,6 @@ class TestMinimizingThroughput(unittest.TestCase):
         self.assertAlmostEqual(solution["rtd"], 13, places=4)
         self.assertAlmostEqual(solution["throughput"], 3446.1538, places=4)
 
-    # TODO: Also not sure why this test is hanging when run with all the other tests.
-    @unittest.skip("TODO: figure out if we can make this consistent")
     def test_cars_effects_rtd(self):
         params = {
             "stack_size": 100,
@@ -243,7 +245,62 @@ class TestMinimizingThroughput(unittest.TestCase):
         solution_a = solver_a.solve()
         solver_b = Solver(TestArgs({**params, "cars": 1}))
         solution_b = solver_b.solve()
+        # Only one of them says that it minimized the cars.
+        del solution_a["info"], solution_b["info"]
         self.assertEqual(solution_a, solution_b)
+
+    # Both took minutes or never ended when the RTD was a free variable.
+    def test_free_rtd_is_fast(self):
+        for values, cars in [
+            ({"stack_size": 75, "platform_rate": 960, "throughput": 1007}, 2),
+            ({"stack_size": 50, "platform_rate": 540, "throughput": 8116}, 18),
+        ]:
+            with self.subTest(**values):
+                solver = Solver(TestArgs(values))
+                solver.opt.set("timeout", 20000)
+                solution = solver.solve()
+                self.assertEqual((solution["cars"], solution["trains"]), (cars, 1))
+                self.assertAlmostEqual(solution["throughput"], values["throughput"])
+
+
+class TestSourceAndSink(unittest.TestCase):
+    def solve(self, **values):
+        args = {"stack_size": 100, "platform_rate": 2400, "rtd": 5, **values}
+        return Solver(TestArgs(args)).solve()
+
+    def test_only_sink(self):
+        solution = self.solve(sink_rate=600)
+        self.assertEqual(solution["source"]["rate"], 600)
+        self.assertEqual(solution["sink"]["rate"], 600)
+        self.assertEqual(solution["throughput"], 640)
+
+    def test_only_source(self):
+        solution = self.solve(source_rate=600)
+        self.assertEqual(solution["sink"]["rate"], 600)
+
+    # No more can leave the sink than what arrives from the source.
+    def test_sink_larger_than_source(self):
+        solution = self.solve(source_rate=600, sink_rate=1000)
+        self.assertEqual(solution["fill_rate"], 600)
+        self.assertEqual(solution["drain_rate"], 600)
+
+    def test_sink_smaller_than_source(self):
+        solution = self.solve(source_rate=600, sink_rate=400)
+        self.assertEqual(solution["fill_rate"], 600)
+        self.assertEqual(solution["drain_rate"], 400)
+
+
+class TestLimits(unittest.TestCase):
+    def test_out_of_range(self):
+        for values in [{"trains": 0}, {"trains": 51}, {"cars": 51}, {"rtd": 0.4}]:
+            with self.subTest(**values), self.assertRaises(ValueError):
+                Solver(TestArgs({"stack_size": 100, "platform_rate": 2400, **values}))
+
+    def test_given_up_is_not_unsolvable(self):
+        solver = Solver(TestArgs({"stack_size": 100, "platform_rate": 2400, "rtd": 5}))
+        with mock.patch.object(solver.opt, "check", return_value=unknown):
+            with self.assertRaises(RuntimeError):
+                solver.solve()
 
 
 # Maximizing throughput for a given RTD.

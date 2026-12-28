@@ -1,9 +1,10 @@
-from z3 import Int, IntNumRef, Optimize, RatNumRef, Real, sat
+from z3 import Implies, Int, IntVal, Optimize, Real, sat, unsat
 
-from sat_is_factory.z3_ext import Min
+from sat_is_factory.z3_ext import Min, z3_to_python
 
 DOCK_DURATION = 0.45133333  # 27.08 sec
-CAR_CAPACITY = 32
+CAR_CAPACITY = 32  # stacks
+FLUID_CAR_CAPACITY = 2400  # m^3, was 1600 before patch 1.2.0.0
 
 ABSOLUTE_MAX_TRAINS = 50
 ABSOLUTE_MAX_CARS = 50
@@ -29,56 +30,81 @@ class Solver:
         self.optimize()
 
     def setup(self):
-        self.stack_size = Int("stack_size")
+        # These are plain numbers rather than variables, because a product of two
+        # variables is much harder for Z3.
+        self.stack_size = IntVal(self.args.stack_size)
+        self.platform_rate = IntVal(self.args.platform_rate)
 
         self.trains = Int("trains")
         self.cars = Int("cars")
-
-        self.platform_rate = Int("platform_rate")
         self.station_rate = self.platform_rate * self.cars
 
-        self.rtd = Real("rtd")
+        # Cars docking per minute at the whole station, counting every train.
+        # The equations below are linear in this, but not in the RTD.
+        self.car_rate = Real("car_rate")
+
+        if self.args.rtd is None:
+            self.rtd = self.trains * self.cars / self.car_rate
+        else:
+            self.rtd = Real("rtd")
 
         # Train equations
-        self.partial = (
-            self.platform_rate
-            * self.cars
-            * (self.rtd - DOCK_DURATION * self.trains)
-            / self.rtd
-        )
-        self.full = CAR_CAPACITY * self.stack_size * self.trains * self.cars / self.rtd
+        #
+        # A platform moves nothing while a car is docked.
+        self.partial = self.platform_rate * (self.cars - DOCK_DURATION * self.car_rate)
+        # Each car takes at most a full load.
+        self.full = CAR_CAPACITY * self.stack_size * self.car_rate
         self.throughput = Min(self.partial, self.full)
         self.efficiency = self.throughput / self.platform_rate / self.cars * 100
 
-        def loaded(fill_rate):
-            return
+        # Without one of the source and sink rates, they are the same.
+        source_rate, sink_rate = self.args.source_rate, self.args.sink_rate
+        self.source_rate = sink_rate if source_rate is None else source_rate
+        self.sink_rate = source_rate if sink_rate is None else sink_rate
 
-        if self.args.source_rate is None:
+        if self.source_rate is None:
             self.fill_rate = self.drain_rate = self.throughput
         else:
             self.source = Io("source", self.throughput, self.cars, self.platform_rate)
             self.fill_rate = Min(self.source.rate, self.throughput)
             self.sink = Io("sink", self.fill_rate, self.cars, self.platform_rate)
-            self.drain_rate = Min(self.sink.rate, self.throughput)
+            self.drain_rate = Min(self.sink.rate, self.fill_rate)
 
-        self.loaded = self.fill_rate * self.rtd / (self.trains * self.cars)  # pyright: ignore[reportOperatorIssue]
+        self.loaded = self.fill_rate / self.car_rate
 
     def optimize(self):
         self.opt = Optimize()
         self.optimize_train()
         self.optimize_station()
-        if self.args.source_rate or self.args.sink_rate:
+        if self.source_rate is not None:
             self.optimize_source_sink()
 
     def optimize_train(self):
+        self.opt.add(self.car_rate > 0)
         if self.args.rtd is not None:
-            if self.args.rtd > DOCK_DURATION:
-                self.opt.add(self.rtd == self.args.rtd)
-            else:
-                raise ValueError("invalid rtd")
-        else:
-            # TODO: IDK why Z3 still returns -inf for RTD when it's not given.
-            self.opt.add(self.rtd >= DOCK_DURATION)
+            if self.args.rtd <= DOCK_DURATION:
+                raise ValueError(
+                    "invalid rtd, docking alone takes "
+                    f"{round(DOCK_DURATION * 60, 2)} seconds"
+                )
+            self.opt.add(self.rtd == self.args.rtd)
+            # The same as `car_rate * rtd == trains * cars`, but one linear
+            # equation for each number of trains, which Z3 always solves fast.
+            for trains in range(1, ABSOLUTE_MAX_TRAINS + 1):
+                self.opt.add(
+                    Implies(
+                        self.trains == trains,
+                        self.car_rate * self.args.rtd == trains * self.cars,
+                    )
+                )
+
+        for name, limit in [
+            ("trains", ABSOLUTE_MAX_TRAINS),
+            ("cars", ABSOLUTE_MAX_CARS),
+        ]:
+            count = getattr(self.args, name)
+            if count is not None and not 1 <= count <= limit:
+                raise ValueError(f"--{name} must be from 1 to {limit}")
 
         self.opt.add(self.trains > 0)
         self.opt.add(self.trains <= ABSOLUTE_MAX_TRAINS)
@@ -125,11 +151,11 @@ class Solver:
 
         if self.args.rtd is None:
             self.info.append("minimize rtd")
-            self.opt.minimize(self.rtd)
+            # The number of trains and cars is already decided here, so the most
+            # docks per minute gives the shortest RTD.
+            self.opt.maximize(self.car_rate)
 
     def optimize_station(self):
-        self.opt.add(self.stack_size == self.args.stack_size)
-        self.opt.add(self.platform_rate == self.args.platform_rate)
         self.opt.add(self.throughput > 0)  # pyright: ignore[reportOperatorIssue]
 
         # If neither RTD or throughput are given, we can assume we want a
@@ -137,7 +163,7 @@ class Solver:
         if (
             self.args.rtd is None
             and self.args.throughput is None
-            and self.args.source_rate is None
+            and self.source_rate is None
         ):
             self.info.append("optimal")
             self.opt.add(self.partial == self.full)
@@ -146,15 +172,10 @@ class Solver:
             self.info.append(f"minimize throughput >= {self.args.throughput}")
             self.opt.add(self.throughput >= self.args.throughput)
             self.opt.minimize(self.throughput)
-        # Otherwise we try to solve for the given source rate.
-        elif self.args.source_rate is not None:
-            self.info.append(f"minimize throughput >= {self.args.source_rate}")
-            self.opt.add(self.throughput >= self.args.source_rate)
-            self.opt.minimize(self.throughput)
-        # Otherwise we try to solve for the given sink rate.
-        elif self.args.sink_rate is not None:
-            self.info.append(f"minimize throughput >= {self.args.sink_rate}")
-            self.opt.add(self.throughput >= self.args.sink_rate)
+        # Otherwise we try to solve for the given source (or sink) rate.
+        elif self.source_rate is not None:
+            self.info.append(f"minimize throughput >= {self.source_rate}")
+            self.opt.add(self.throughput >= self.source_rate)
             self.opt.minimize(self.throughput)
         # If neither are given, but we have a round trip time, we find the
         # maximum value.
@@ -163,63 +184,58 @@ class Solver:
             self.opt.maximize(self.throughput)
 
     def optimize_source_sink(self):
-        self.opt.add(self.source.rate == self.args.source_rate)
-        if self.args.sink_rate is not None:
-            self.opt.add(self.sink.rate == self.args.sink_rate)
-        else:
-            self.opt.add(self.sink.rate == self.args.source_rate)
+        self.opt.add(self.source.rate == self.source_rate)
+        self.opt.add(self.sink.rate == self.sink_rate)
 
     def solve(self):
-        if self.opt.check() == sat:
+        result = self.opt.check()
+        if result == sat:
             model = self.opt.model()
 
-            def z3_to_python(expr):
-                evaluated = model.eval(expr)
-                if isinstance(evaluated, IntNumRef):
-                    return evaluated.as_long()
-                elif isinstance(evaluated, RatNumRef):
-                    return (
-                        evaluated.numerator_as_long() / evaluated.denominator_as_long()
-                    )
+            def value(expr):
+                return z3_to_python(model, expr)
 
-            if z3_to_python(self.trains) == ABSOLUTE_MAX_TRAINS:
+            if self.args.trains is None and value(self.trains) == ABSOLUTE_MAX_TRAINS:
                 print("warning: absolute maximum train limit reached in solver")
-            if z3_to_python(self.cars) == ABSOLUTE_MAX_CARS:
+            if self.args.cars is None and value(self.cars) == ABSOLUTE_MAX_CARS:
                 print("warning: absolute maximum car limit reached in solver")
 
             solution = {
                 "info": self.info,
-                "stack_size": z3_to_python(self.stack_size),
-                "trains": z3_to_python(self.trains),
-                "cars": z3_to_python(self.cars),
-                "platform_rate": z3_to_python(self.platform_rate),
-                "station_rate": z3_to_python(self.station_rate),
-                "loaded": z3_to_python(self.loaded),
-                "rtd": z3_to_python(self.rtd),
-                "throughput": z3_to_python(self.throughput),
-                "efficiency": z3_to_python(self.efficiency),
+                "stack_size": value(self.stack_size),
+                "trains": value(self.trains),
+                "cars": value(self.cars),
+                "platform_rate": value(self.platform_rate),
+                "station_rate": value(self.station_rate),
+                "loaded": value(self.loaded),
+                "rtd": value(self.rtd),
+                "throughput": value(self.throughput),
+                "efficiency": value(self.efficiency),
             }
 
-            if self.args.source_rate is not None:
+            if self.source_rate is not None:
                 solution |= {
                     "source": {
-                        "rate": z3_to_python(self.source.rate),
-                        "ratio": z3_to_python(self.source.ratio),
+                        "rate": value(self.source.rate),
+                        "ratio": value(self.source.ratio),
                         "buffer": {
-                            "size": z3_to_python(self.source.buffer.size),
-                            "time": z3_to_python(self.source.buffer.time),
+                            "size": value(self.source.buffer.size),
+                            "time": value(self.source.buffer.time),
                         },
                     },
-                    "fill_rate": z3_to_python(self.fill_rate),
+                    "fill_rate": value(self.fill_rate),
                     "sink": {
-                        "rate": z3_to_python(self.sink.rate),
-                        "ratio": z3_to_python(self.sink.ratio),
+                        "rate": value(self.sink.rate),
+                        "ratio": value(self.sink.ratio),
                         "buffer": {
-                            "size": z3_to_python(self.sink.buffer.size),
-                            "time": z3_to_python(self.sink.buffer.time),
+                            "size": value(self.sink.buffer.size),
+                            "time": value(self.sink.buffer.time),
                         },
                     },
-                    "drain_rate": z3_to_python(self.drain_rate),
+                    "drain_rate": value(self.drain_rate),
                 }
 
             return solution
+
+        if result != unsat:
+            raise RuntimeError(f"Z3 gave up: {self.opt.reason_unknown()}")
