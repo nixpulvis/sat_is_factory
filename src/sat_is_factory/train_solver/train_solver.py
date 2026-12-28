@@ -155,8 +155,14 @@ class Solver:
 
         if self.args.rtd is None:
             self.info.append("minimize rtd")
-            # The number of trains and cars is already decided here, so the most
-            # docks per minute gives the shortest RTD.
+            # NOTE: This is the same as:
+            #
+            #     self.opt.minimize(self.rtd)
+            #
+            # But `rtd` is `train_cars / car_rate`, which is nonlinear. Z3 works
+            # through the objectives in order, so trains and cars are already
+            # decided here, and the highest `car_rate` gives the lowest `rtd`.
+            # This must stay after the objectives for trains and cars.
             self.opt.maximize(self.car_rate)
 
     def optimize_station(self):
