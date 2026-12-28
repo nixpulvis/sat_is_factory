@@ -36,7 +36,11 @@ It's usually easier to add trains than cars, if there is no congestion. With
 Round trip
   The Round Trip Duration (RTD) is the time that one train takes from its "toot"
   at a station until its next one there. If there is congestion on the tracks,
-  use an average. It's in minutes, written as 5.5, 5:30 or 1:02:30.
+  use an average. Write it in one of these ways:
+
+    5.5      minutes
+    5:30     minutes:seconds
+    1:02:30  hours:minutes:seconds
 
 Platforms
   The rate of a platform (--platform) is that of both its belts or pipes
@@ -152,7 +156,7 @@ def get_arguments():
     route.add_argument(
         "--rtd",
         type=time,
-        help="Round trip duration, in minutes or as m:ss",
+        help="Round trip duration, such as 5.5 (minutes), 5:30 or 1:02:30",
     )
     route.add_argument(
         "--throughput", type=float, help="Rate that the trains must be able to move"
