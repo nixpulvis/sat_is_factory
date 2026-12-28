@@ -281,9 +281,7 @@ def print_train_solution(solution, unit):
 
 def print_station_solution(solution, unit):
     plural_platform = pluralize("platform", solution["cars"], name_only=True)
-    print(
-        f"{solution['station_rate']} {unit}/min total active rate of {plural_platform}"
-    )
+    print(f"{solution['station_rate']} {unit}/min maximum rate of {plural_platform}")
     efficiency_msg = f"{round(solution['efficiency'], 2)}% platform efficiency"
     print(
         f"{round(solution['throughput'], 2)} {unit}/min throughput ({efficiency_msg})"
