@@ -58,7 +58,7 @@ What it solves for depends on what you give:
 
 If you give more than one of `--throughput`, `--source` and `--sink`, the setup is
 made for the first of them, in that order. `--input` is another name for
-`--source`.
+`--source`. With `--fluid`, all rates are in m^3/min.
 
 For a real route, measure the round trip duration (RTD) and give it with `--rtd`.
 Without it, a single train is always enough, unless you set `--trains`.

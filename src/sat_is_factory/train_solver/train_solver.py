@@ -10,17 +10,11 @@ ABSOLUTE_MAX_TRAINS = 50
 ABSOLUTE_MAX_CARS = 50
 
 
-class Buffer:
-    def __init__(self, external_rate, cars, platform_rate):
-        self.size = DOCK_DURATION * external_rate / cars
-        self.time = self.size / (platform_rate - external_rate / cars)
-
-
 class Io:
-    def __init__(self, kind, ratio_rate, cars, platform_rate):
+    def __init__(self, kind, cars):
         self.rate = Real(f"{kind}_rate")
-        self.ratio = self.rate / ratio_rate
-        self.buffer = Buffer(self.rate, cars, platform_rate)
+        # What one platform receives or needs while a car is docked.
+        self.buffer = DOCK_DURATION * self.rate / cars
 
 
 class Solver:
@@ -68,9 +62,9 @@ class Solver:
         if self.source_rate is None:
             self.fill_rate = self.drain_rate = self.throughput
         else:
-            self.source = Io("source", self.throughput, self.cars, self.platform_rate)
+            self.source = Io("source", self.cars)
             self.fill_rate = Min(self.source.rate, self.throughput)
-            self.sink = Io("sink", self.fill_rate, self.cars, self.platform_rate)
+            self.sink = Io("sink", self.cars)
             self.drain_rate = Min(self.sink.rate, self.fill_rate)
 
         self.loaded = self.fill_rate / self.car_rate
@@ -219,20 +213,12 @@ class Solver:
                 solution |= {
                     "source": {
                         "rate": value(self.source.rate),
-                        "ratio": value(self.source.ratio),
-                        "buffer": {
-                            "size": value(self.source.buffer.size),
-                            "time": value(self.source.buffer.time),
-                        },
+                        "buffer": value(self.source.buffer),
                     },
                     "fill_rate": value(self.fill_rate),
                     "sink": {
                         "rate": value(self.sink.rate),
-                        "ratio": value(self.sink.ratio),
-                        "buffer": {
-                            "size": value(self.sink.buffer.size),
-                            "time": value(self.sink.buffer.time),
-                        },
+                        "buffer": value(self.sink.buffer),
                     },
                     "drain_rate": value(self.drain_rate),
                 }

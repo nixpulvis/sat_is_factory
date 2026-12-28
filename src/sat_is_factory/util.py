@@ -1,3 +1,4 @@
+import math
 import re
 
 
@@ -11,8 +12,11 @@ def time(str):
         minutes = int(match.group("minutes"))
         seconds = float(match.group("seconds"))
         return hours * 60 + minutes + seconds / 60.0
-    else:
-        return float(str)
+
+    minutes = float(str)
+    if not math.isfinite(minutes):
+        raise ValueError(f"not a time: {str}")
+    return minutes
 
 
 def fmt_number(number):

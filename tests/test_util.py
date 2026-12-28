@@ -16,7 +16,7 @@ class TestTime(unittest.TestCase):
         self.assertEqual(time("1:02:30"), 62.5)
 
     def test_not_a_time(self):
-        for value in ["soon", "5:75", "5:30abc", "-5:30"]:
+        for value in ["soon", "5:75", "5:30abc", "-5:30", "nan", "inf"]:
             with self.subTest(value), self.assertRaises(ValueError):
                 time(value)
 

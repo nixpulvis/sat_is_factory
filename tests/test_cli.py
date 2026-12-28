@@ -63,6 +63,9 @@ class TestArguments(unittest.TestCase):
         self.assertRejected("--source 800 --sink -1", "--sink cannot be negative")
         self.assertRejected("--sink -1", "--sink cannot be negative")
         self.assertRejected("--throughput -5", "--throughput cannot be negative")
+        self.assertRejected("--source nan", "--source must be a normal number")
+        self.assertRejected("--throughput inf", "--throughput must be a normal number")
+        self.assertRejected("--rtd inf", "invalid time value")
         self.assertRejected("--trains 0", "--trains cannot be 0")
         self.assertRejected("--platform 0", "--platform cannot be 0")
         self.assertRejected("--minimize rtd", "--minimize")
@@ -153,6 +156,19 @@ class TestOutput(unittest.TestCase):
             "Source        3000 items/min, 1720 more than the trains move",
             "Sink          3000 items/min, 1720 short",
         )
+
+    def test_no_buffer_at_the_platform_rate(self):
+        # A belt that is as fast as the platform can't use a buffer. These rates
+        # are equal, but not after rounding.
+        for command in [
+            "--throughput 1000 --source 2400",
+            "--platform 1200 --throughput 119 --source 1200",
+            "--platform 1560 --cars 1 --source 1015 --sink 1560",
+        ]:
+            with self.subTest(command):
+                _, out, _ = run(command)
+                end = out[out.rindex("\nS") :]
+                self.assertNotIn("Buffer", end)
 
     def test_fluid(self):
         self.assertLines(

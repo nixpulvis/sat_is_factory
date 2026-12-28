@@ -114,7 +114,7 @@ def format_source_and_sink(solution, unit):
 def format_end(label, end, status, solution, unit):
     lines = [field(label, f"{format_rate(end['rate'], unit)}, {status}")]
     if needs_buffer(end, solution):
-        size = math.ceil(end["buffer"]["size"])
+        size = math.ceil(end["buffer"])
         lines.append(field("  Buffer", f"{size} {unit} per platform to cover docking"))
     return lines
 
@@ -123,7 +123,9 @@ def needs_buffer(end, solution):
     """Without a buffer, the source or sink stops while a train is docked. That
     is fine if it's fast enough to catch up between the trains."""
     docked = DOCK_DURATION * solution["trains"] / solution["rtd"]
-    return end["rate"] * (1 - docked) < solution["drain_rate"]
+    rate, moved = end["rate"] * (1 - docked), solution["drain_rate"]
+    # They are often equal, except for a rounding error.
+    return rate < moved and not math.isclose(rate, moved)
 
 
 def format_no_solution(solver, unit):

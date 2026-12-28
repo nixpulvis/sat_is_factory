@@ -1,4 +1,5 @@
 import argparse
+import math
 import sys
 
 from sat_is_factory.train_solver import Solver
@@ -22,6 +23,7 @@ What it solves for depends on what you give:
 
 If you give more than one of --throughput, --source and --sink, the setup is
 made for the first of them, in that order. --input is another name for --source.
+With --fluid, all rates are in m^3/min.
 
 For a real route, measure the round trip and give it with --rtd. Without it the
 solver assumes that the route can be as short as it needs, so a single train is
@@ -202,7 +204,9 @@ def check_positive(parser, args):
         value = getattr(args, name, None)
         if not isinstance(value, (int, float)):
             continue
-        if value == 0:
+        if not math.isfinite(value):
+            parser.error(f"{flag} must be a normal number")
+        elif value == 0:
             parser.error(f"{flag} cannot be 0")
         elif value < 0:
             parser.error(f"{flag} cannot be negative")
