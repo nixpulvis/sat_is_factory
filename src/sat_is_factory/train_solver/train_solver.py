@@ -80,8 +80,12 @@ class Solver:
     def optimize_train(self):
         self.opt.add(self.car_rate > 0)
 
-        # The same as `train_cars == trains * cars`, but one linear equation for
-        # each number of trains, because Z3 is slow with a product of variables.
+        # NOTE: This is the same as:
+        #
+        #     self.opt.add(self.train_cars == self.trains * self.cars)
+        #
+        # That multiplies two variables, which is nonlinear and slow in Z3. Here
+        # `trains` is a plain number in each constraint, so they are all linear.
         for trains in range(1, ABSOLUTE_MAX_TRAINS + 1):
             self.opt.add(
                 Implies(self.trains == trains, self.train_cars == trains * self.cars)
