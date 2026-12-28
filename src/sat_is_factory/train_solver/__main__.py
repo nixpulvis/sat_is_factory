@@ -7,63 +7,54 @@ from sat_is_factory.train_solver.train_solver import CAR_CAPACITY, FLUID_CAR_CAP
 from sat_is_factory.util import time
 
 HELP = """
-This program can be used to solve the train throughput equations for single or
-multiple train/car setups.
+Work out how many trains and cars a route needs, or how much it can move.
 
-Depending on the input flags, the program will either:
+What it solves for depends on what you give:
 
-- Solve the optimal RTD and throughput, when no rates or RTD are provided
-- Minimize the system while achieving a given --throughput (or --source rate)
-- Maximize the throughput for a given --rtd, within --max-trains and --max-cars
+  nothing           the best round trip for a single train and car
+  --rtd             the most throughput within --max-trains and --max-cars
+  a rate            the smallest setup and shortest round trip that move it
+  --rtd and a rate  the smallest setup that moves it with that round trip
 
-It then uses as few cars and trains as possible to do so, unless they are given
-by --cars and --trains.
+The rate is --throughput, or else --source or --sink.
 
-Throughput (given by --throughput) is the total amount a train system can
-handle with all trains and cars in the system. This value may be larger than the
-given --source and --sink values if specified.
+For a real route, measure the round trip and give it with --rtd. Without it the
+solver assumes that the route can be as short as it needs, so for a rate it
+always answers with a single train, unless you set --trains.
 
-RTD (given by --rtd) is the Round Trip Duration for any one specific train. This
-is most easily measured by timing the duration of a train from "toot-to-toot".
-If there is congestion on the tracks, then an average should be used for closest
-results. It is in minutes, and can be written as 5.5, 5:30 or 1:02:30.
+The smallest setup has the fewest cars per train, and then the fewest trains.
+It's usually easier to add trains than cars, if there is no congestion. With
+`--minimize trains` it's the other way around. For something in between, lower
+--max-trains or --max-cars. If you know one of the numbers, set --trains or
+--cars. The solver never uses more than 50 of either.
 
-The platform rate (given by --platform) is the total input/output rate for a
-single platform. This is usually 2x the speed of whatever kind of belt/pipe you
-have connected to it.
+Round trip
+  The Round Trip Duration (RTD) is the time that one train takes from its "toot"
+  at a station until its next one there. If there is congestion on the tracks,
+  use an average. It's in minutes, written as 5.5, 5:30 or 1:02:30.
 
-The --source argument allows calculating source platform(s) buffer information.
-Without --throughput, it is also the least throughput to achieve.
-The --sink option further allows ensuring a final consistent rate to downstream
-consumers of the unloading platform(s). If you pass just --sink, it will set
---source to be equal. These calculations assume each platform has the same
-platform rate and that the source and sink are properly balanced. Balancing
-train stations is sometimes needed to achieve maximum throughput when using the
-wait until fully loaded/unloaded option in game.
+Platforms
+  The rate of a platform (--platform) is that of both its belts or pipes
+  together, so usually twice the speed of one. Every platform is assumed to have
+  the same rate. The belts and pipes stop for 27 seconds while a train is
+  docked, so the throughput is always lower than the maximum.
 
-A platform's belts or pipes stop while a train is docked. The buffer is how much
-a platform's container must hold to keep its source or sink running meanwhile.
-Because of this docking delay it is impossible to reach 100% of the maximum
-throughput. This tool can help you move 100% of the source rate however.
+Source and sink
+  The source is what goes into the loading platforms, and the sink is what comes
+  out of the unloading platforms. If you give only one, the other is the same.
+  The setup is made to move all of the source, unless you give --throughput. The
+  result then says if that is enough for the sink.
 
-Take note of the default values, which assume common stack sizes of 100 and
-maximum platform speeds of 2,400 items/min (or 1,200 m^3/min for fluids). There
-are also somewhat reasonable default maximum values for the number of trains and
-cars per train, which can be raised to 50 at most.
+  The buffer is what the containers at each platform must hold to keep the
+  source or sink running while a train is docked. This assumes that the
+  platforms are balanced. In the game, that can take some work.
 
-Use the `--minimize trains` flag if you wish to solve for routes with fewer
-trains while increasing the number of cars per train. The default is to minimize
-cars, since A) it's much easier to add trains (ignoring congestion) and B) the
-math for adding cars is much simpler.
-
-For results with more than one train, it is assumed that they are evenly spaced
-and doing so is up to you to implement correctly in-game. If the result calls
-for fully loaded trains, one method to achieve this to set the train to wait
-until it's fully loaded/unloaded AND 0 seconds. A more generic method, if the
-train is partially loaded, or carrying other items, is to set the train to wait
-until one load/unload AND `RTD / number of trains` (TODO: test this).
-
-For pipes, use --fluid, which sets --stack size appropriately to 75.
+In the game
+  With more than one train, the answer assumes that they are evenly spaced. If
+  the cars are full, one way to do this is to let the trains wait until they are
+  fully loaded/unloaded AND 0 seconds. A way that also works for partly filled
+  cars, or trains that carry other items too, is to wait until one load/unload
+  AND `RTD / number of trains` (TODO: test this).
 """
 
 
@@ -116,7 +107,7 @@ def get_arguments():
         type=int,
         dest="stack_size",
         default=STACK_SIZE_SENTINAL,
-        help="Item stack size",
+        help="Items in one stack",
     )
     constants.add_argument(
         "--platform",
@@ -128,40 +119,38 @@ def get_arguments():
     constants.add_argument(
         "--fluid",
         action="store_true",
-        help="Using fluids",
+        help="Move fluids, with cars of 2400 m^3 and pipes instead of belts",
     )
 
     train = parser.add_argument_group("train constraints")
-    train.add_argument(
-        "--trains", type=int, help="Number of trains, otherwise minimized"
-    )
+    train.add_argument("--trains", type=int, help="Exact number of trains")
     train.add_argument(
         "--max-trains",
         type=int,
         default=argparse.SUPPRESS,
         help=f"Maximum number of trains (default: {DEFAULT_MAX}, or --trains if given)",
     )
-    train.add_argument("--cars", type=int, help="Number of cars, otherwise minimized")
+    train.add_argument("--cars", type=int, help="Exact number of cars per train")
     train.add_argument(
         "--max-cars",
         type=int,
         default=argparse.SUPPRESS,
-        help=f"Maximum number of cars (default: {DEFAULT_MAX}, or --cars if given)",
+        help=f"Maximum number of cars per train (default: {DEFAULT_MAX}, or --cars if given)",
     )
     train.add_argument(
         "--minimize",
         choices=["cars", "trains"],
         default="cars",
-        help="Prioritize minimizing either `cars` or `trains`",
+        help="What to use the fewest of first",
     )
 
     route = parser.add_argument_group("route constraints")
     route.add_argument(
         "--rtd",
         type=time,
-        help="Round trip duration in minutes or m:ss, otherwise minimized",
+        help="Round trip duration, in minutes or as m:ss",
     )
-    route.add_argument("--throughput", type=float, help="Minimum throughput")
+    route.add_argument("--throughput", type=float, help="Least throughput to reach")
 
     io = parser.add_argument_group("source and sink values")
     io.add_argument(

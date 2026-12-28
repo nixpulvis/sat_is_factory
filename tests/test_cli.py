@@ -1,6 +1,8 @@
 import contextlib
 import io
+import re
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from sat_is_factory.train_solver.__main__ import get_arguments, main
@@ -77,59 +79,13 @@ class TestArguments(unittest.TestCase):
 class TestOutput(unittest.TestCase):
     maxDiff = None
 
-    # The examples of the README.
-    def test_rtd_and_throughput(self):
-        status, out, _ = run("--rtd 9 --throughput 3000")
-        self.assertEqual(status, 0)
-        self.assertEqual(
-            out,
-            """\
-Goal          at least 3000 items/min, with the fewest cars, then trains
-
-Trains        5
-Cars          2 per train
-Round trip    9 min
-Load          3200 items per car (32 stacks, full)
-Throughput    3555.56 items/min (74.07% of the 4800 maximum)
-""",
-        )
-
-    def test_optimal(self):
-        status, out, _ = run("--stack 500 --platform 1560")
-        self.assertEqual(status, 0)
-        self.assertEqual(
-            out,
-            """\
-Goal          best round trip, with the fewest cars, then trains
-
-Trains        1
-Cars          1 per train
-Round trip    10 min 42.46 sec
-Load          16000 items per car (32 stacks, full)
-Throughput    1494.25 items/min (95.78% of the 1560 maximum)
-""",
-        )
-
-    def test_source_and_sink(self):
-        status, out, _ = run("--platform 960 --source 800 --sink 600 --rtd 5")
-        self.assertEqual(status, 0)
-        self.assertEqual(
-            out,
-            """\
-Goal          at least 800 items/min, with the fewest cars, then trains
-
-Trains        1
-Cars          2 per train
-Round trip    5 min
-Load          2000 items per car (20 of 32 stacks), full over time
-Throughput    1280 items/min (66.67% of the 1920 maximum)
-
-Source        800 items/min, 200 more than the sink takes
-  Buffer      fills up
-Sink          600 items/min, fully supplied
-  Buffer      136 items per platform, refills in 12.31 sec
-""",
-        )
+    def test_readme_examples(self):
+        readme = (Path(__file__).parent.parent / "README.md").read_text("utf-8")
+        examples = re.findall(r"\$ train-solver (.*)\n((?:(?!```).*\n)*)", readme)
+        self.assertGreater(len(examples), 0)
+        for command, expected in examples:
+            with self.subTest(command):
+                self.assertEqual(run(command), (0, expected, ""))
 
     def assertLines(self, command, *lines):
         _, out, _ = run(command)
