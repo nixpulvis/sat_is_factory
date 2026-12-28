@@ -141,6 +141,14 @@ class Solver:
         if self.args.cars is not None:
             self.opt.add(self.cars == self.args.cars)
 
+        # NOTE: Z3 works through the objectives in the order they are added here.
+        #
+        # With only a round trip time we want the most throughput, so this must
+        # come before the number of trains and cars. After them, there would only
+        # be the smallest setup left to choose from.
+        if self.args.rtd is not None and self.needed is None:
+            self.opt.maximize(self.throughput)
+
         minimize = ["cars", "trains"]
         if self.args.minimize is not None:
             try:
@@ -173,12 +181,9 @@ class Solver:
         if self.needed is not None:
             self.opt.add(self.throughput >= self.needed)
             self.opt.minimize(self.throughput)
-        # If only a round trip time is given, we find the maximum value.
-        elif self.args.rtd is not None:
-            self.opt.maximize(self.throughput)
         # If nothing is given, we can assume we want a solution for the optimal
         # values of both.
-        else:
+        elif self.args.rtd is None:
             self.opt.add(self.partial == self.full)
 
     def optimize_source_sink(self):

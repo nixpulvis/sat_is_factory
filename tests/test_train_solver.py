@@ -307,6 +307,19 @@ class TestLimits(unittest.TestCase):
 
 # Maximizing throughput for a given RTD.
 class TestMaximizingThroughput(unittest.TestCase):
+    # The most throughput comes first, and only then the fewest trains and cars.
+    def test_max_within_limits(self):
+        for values, cars, trains, throughput in [
+            ({"max_trains": 10, "max_cars": 10}, 10, 6, 17500.8),
+            ({"max_trains": 10, "cars": 1}, 1, 6, 1750.08),
+            ({"max_trains": 3, "max_cars": 2}, 2, 3, 1920),
+        ]:
+            with self.subTest(**values):
+                args = {"stack_size": 100, "platform_rate": 2400, "rtd": 10, **values}
+                solution = Solver(TestArgs(args)).solve()
+                self.assertEqual((solution["cars"], solution["trains"]), (cars, trains))
+                self.assertAlmostEqual(solution["throughput"], throughput, places=3)
+
     def test_max_is_partial(self):
         solver = Solver(
             TestArgs(

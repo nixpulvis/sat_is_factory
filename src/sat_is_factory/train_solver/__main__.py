@@ -14,10 +14,10 @@ Depending on the input flags, the program will either:
 
 - Solve the optimal RTD and throughput, when no rates or RTD are provided
 - Minimize the system while achieving a given --throughput (or --source rate)
-- Maximize the throughput for a given --rtd
+- Maximize the throughput for a given --rtd, within --max-trains and --max-cars
 
-In every case it uses as few cars and trains as possible first, unless they are
-given by --cars and --trains.
+It then uses as few cars and trains as possible to do so, unless they are given
+by --cars and --trains.
 
 Throughput (given by --throughput) is the total amount a train system can
 handle with all trains and cars in the system. This value may be larger than the

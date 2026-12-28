@@ -33,6 +33,7 @@ def search(args):
     else:
         setups = list(itertools.product(all_cars, all_trains))
 
+    best = None
     for cars, trains in setups:
         if args.rtd is not None:
             rtd = Fraction(str(args.rtd))
@@ -48,8 +49,15 @@ def search(args):
         interval = rtd / trains
         per_visit = min(platform * (interval - DOCK), capacity)
         throughput = per_visit * cars / interval
-        if throughput > 0 and (needed is None or throughput >= needed):
-            return cars, trains, float(rtd), float(throughput)
+        if throughput <= 0 or (needed is not None and throughput < needed):
+            continue
+        if best is None or throughput > best[3]:
+            best = cars, trains, rtd, throughput
+        # Only with a round trip time and nothing else, the most throughput
+        # matters more than a small setup.
+        if args.rtd is None or needed is not None:
+            break
+    return best
 
 
 class TestAgainstSearch(unittest.TestCase):
