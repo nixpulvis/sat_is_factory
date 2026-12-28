@@ -72,6 +72,14 @@ class TestArguments(unittest.TestCase):
         self.assertRejected("--rtd soon", "--rtd")
         self.assertRejected("--rtd 5:30abc", "--rtd")
 
+    def test_help_marks_flags(self):
+        # Python 3.15 and newer color what is between backticks.
+        _, out, _ = run("--help")
+        description = out[out.index("Work out") : out.index("\noptions:")]
+        self.assertNotIn("--", re.sub("`--[^`]+`", "", description))
+        for marked in re.findall("`([^`]*)`", out):
+            self.assertRegex(marked, "^--")
+
     def test_error_status(self):
         for command in ["--rtd 0.3", "--trains 5 --max-trains 3", "--trains 60"]:
             with self.subTest(command):

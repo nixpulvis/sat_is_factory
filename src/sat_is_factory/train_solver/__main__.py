@@ -14,26 +14,26 @@ What it solves for depends on what you give:
 
   nothing
       The best round trip for a single train and car.
-  --rtd
-      The most throughput within --max-trains and --max-cars.
-  --throughput, --source or --sink
+  `--rtd`
+      The most throughput within `--max-trains` and `--max-cars`.
+  `--throughput`, `--source` or `--sink`
       The smallest setup and shortest round trip that move that many items/min.
-  --rtd, with --throughput, --source or --sink
+  `--rtd`, with `--throughput`, `--source` or `--sink`
       The smallest setup that moves that many items/min with that round trip.
 
-If you give more than one of --throughput, --source and --sink, the setup is
-made for the first of them, in that order. --input is another name for --source.
-With --fluid, all rates are in m^3/min.
+If you give more than one of `--throughput`, `--source` and `--sink`, the setup
+is made for the first of them, in that order. `--input` is another name for
+`--source`. With `--fluid`, all rates are in m^3/min.
 
-For a real route, measure the round trip and give it with --rtd. Without it the
-solver assumes that the route can be as short as it needs, so a single train is
-always enough, unless you set --trains.
+For a real route, measure the round trip and give it with `--rtd`. Without it
+the solver assumes that the route can be as short as it needs, so a single train
+is always enough, unless you set `--trains`.
 
 The smallest setup has the fewest cars per train, and then the fewest trains.
 It's usually easier to add trains than cars, if there is no congestion. With
 `--minimize trains` it's the other way around. For something in between, lower
---max-trains or --max-cars. If you know one of the numbers, set --trains or
---cars. The solver never uses more than 50 of either.
+`--max-trains` or `--max-cars`. If you know one of the numbers, set `--trains`
+or `--cars`. The solver never uses more than 50 of either.
 
 Round trip
   The Round Trip Duration (RTD) is the time that one train takes from its "toot"
@@ -45,7 +45,7 @@ Round trip
     1:02:30  hours:minutes:seconds
 
 Platforms
-  The rate of a platform (--platform) is that of both its belts or pipes
+  The rate of a platform (`--platform`) is that of both its belts or pipes
   together, so usually twice the speed of one. Every platform is assumed to have
   the same rate. The belts and pipes stop for 27 seconds while a train is
   docked, so the throughput is always lower than the maximum.
@@ -65,7 +65,7 @@ In the game
   the cars are full, one way to do this is to let the trains wait until they are
   fully loaded/unloaded AND 0 seconds. A way that also works for partly filled
   cars, or trains that carry other items too, is to wait until one load/unload
-  AND `RTD / number of trains` (TODO: test this).
+  AND RTD / number of trains (TODO: test this).
 """
 
 
@@ -139,14 +139,14 @@ def get_arguments():
         "--max-trains",
         type=int,
         default=argparse.SUPPRESS,
-        help=f"Maximum number of trains (default: {DEFAULT_MAX}, or --trains if given)",
+        help=f"Maximum number of trains (default: {DEFAULT_MAX} or `--trains`)",
     )
     train.add_argument("--cars", type=int, help="Exact number of cars per train")
     train.add_argument(
         "--max-cars",
         type=int,
         default=argparse.SUPPRESS,
-        help=f"Maximum number of cars per train (default: {DEFAULT_MAX}, or --cars if given)",
+        help=f"Maximum cars per train (default: {DEFAULT_MAX} or `--cars`)",
     )
     train.add_argument(
         "--minimize",
