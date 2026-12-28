@@ -139,9 +139,13 @@ Sink          600 items/min, fully supplied
 
     def test_goal(self):
         for command, goal in [
-            ("--rtd 9", "most throughput, with the fewest cars, then trains"),
-            ("--rtd 9 --cars 1", "most throughput, with the fewest trains"),
-            ("--rtd 9 --cars 1 --trains 1", "most throughput"),
+            ("--rtd 9", "most throughput with up to 10 trains of up to 10 cars"),
+            ("--rtd 9 --cars 1", "most throughput with up to 10 trains of 1 car"),
+            ("--rtd 9 --cars 1 --trains 1", "most throughput with 1 train of 1 car"),
+            (
+                "--rtd 9 --max-cars 4",
+                "most throughput with up to 10 trains of up to 4 cars",
+            ),
             (
                 "--throughput 1000 --minimize trains",
                 "at least 1000 items/min, with the fewest trains, then cars, "

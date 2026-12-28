@@ -31,10 +31,12 @@ def format_rate(rate, unit):
 
 
 def format_goal(solver, unit):
+    # The most throughput depends on the limits, so they are part of this goal.
+    if solver.needed is None and solver.args.rtd is not None:
+        return f"most throughput with {format_limits(solver.args)}"
+
     if solver.needed is not None:
         goal = f"at least {format_rate(solver.needed, unit)}"
-    elif solver.args.rtd is not None:
-        goal = "most throughput"
     else:
         goal = "best round trip"
 
@@ -129,9 +131,7 @@ def format_no_solution(solver, unit):
         trains = pluralize("train", args.trains)
         return f"No time to dock {trains} within {fmt_time(args.rtd)} round trips."
 
-    trains = format_limit("train", args.trains, args.max_trains, ABSOLUTE_MAX_TRAINS)
-    cars = format_limit("car", args.cars, args.max_cars, ABSOLUTE_MAX_CARS)
-    message = f"No setup with {trains} of {cars}"
+    message = f"No setup with {format_limits(args)}"
     message += f" moves {format_rate(solver.needed, unit)}"
     if args.rtd is not None:
         message += f" with {fmt_time(args.rtd)} round trips"
@@ -146,6 +146,12 @@ def format_no_solution(solver, unit):
     if flags:
         message += f"\nA higher {' or '.join(flags)} may help."
     return message
+
+
+def format_limits(args):
+    trains = format_limit("train", args.trains, args.max_trains, ABSOLUTE_MAX_TRAINS)
+    cars = format_limit("car", args.cars, args.max_cars, ABSOLUTE_MAX_CARS)
+    return f"{trains} of {cars}"
 
 
 def format_limit(name, count, maximum, absolute_maximum):
