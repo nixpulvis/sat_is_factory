@@ -7,16 +7,16 @@ Using Python with [`z3-solver`](https://pypi.org/project/z3-solver/) for
 
 ## `train-solver`
 
-Consistent with https://satisfactory.wiki.gg/wiki/Tutorial:Train_throughput, but
-works with multiple trains and cars. See [the unit
-test](https://github.com/nixpulvis/sat_is_factory/blob/c66a67b8290bca102d4e243adf7c6d995ff53ef5/tests/test_train_solver.py#L76)
-which verifies this.
+Consistent with the maximum throughputs of
+https://satisfactory.wiki.gg/wiki/Tutorial:Train_throughput, but works with
+multiple trains and cars. See `test_wiki` in [the unit
+tests](tests/test_train_solver.py) which verifies this.
 
 For more information read the `--help` message.
 
 ### Setup
 
-Install the package.
+Install the package. It needs Python 3.10 or newer.
 
 ```sh
 pip3 install .
@@ -29,10 +29,13 @@ pip3 install .
 inside the venv.</summary>
 
 ```sh
+# On Windows, use `python` instead of `python3`.
 python3 -m venv .venv
 
 # Bash
-source .venv/bin/activate 
+source .venv/bin/activate
+# Git Bash (Windows)
+source .venv/Scripts/activate
 # Fish
 source .venv/bin/activate.fish
 # CMD (Windows)
@@ -44,65 +47,98 @@ source .venv/bin/activate.fish
 
 ### Usage
 
-```
-usage: train-solver [-h]
-  [--stack STACK]
-  [--platform PLATFORM_RATE] [--fluid]
-  [--trains TRAINS] [--max-trains MAX_TRAINS] [--cars CARS] [--max-cars MAX_CARS] [--minimize MINIMIZE]
-  [--rtd RTD] [--throughput THROUGHPUT]
-  [--source SOURCE_RATE] [--sink SINK_RATE]
-```
+What it solves for depends on what you give:
+
+| Given | Solves for |
+| --- | --- |
+| nothing | the best round trip for a single train and car |
+| `--rtd` | the most throughput within `--max-trains` and `--max-cars` |
+| `--throughput`, `--source` or `--sink` | the smallest setup and shortest round trip that move that many items/min |
+| `--rtd`, with `--throughput`, `--source` or `--sink` | the smallest setup that moves that many items/min with that round trip |
+
+If you give more than one of `--throughput`, `--source` and `--sink`, the setup is
+made for the first of them, in that order. `--input` is another name for
+`--source`. With `--fluid`, all rates are in m^3/min.
+
+For a real route, measure the round trip duration (RTD) and give it with `--rtd`.
+Without it, a single train is always enough, unless you set `--trains`.
+
+The smallest setup has the fewest cars per train, and then the fewest trains.
+`--minimize trains` turns that around.
+
+See `train-solver --help` for all the options, and for what the results mean in
+the game.
 
 ### Examples
 
-Solve for trains and cars needed given a fixed RTD and needed throughput.
+Find the trains and cars that a route needs to reach a throughput.
 ```sh
 $ train-solver --rtd 9 --throughput 3000
-minimize cars, minimize trains, minimize throughput >= 3000.0
+Goal          at least 3000 items/min, with the fewest cars, then trains
 
-5 trains
-2 cars
-full with 3200 items (32 stacks)
-9 min 0.0 sec per round trip.
-4800 items/min total active rate of platforms
-3555.5556 items/min throughput (74.07% platform efficiency)
+Trains        5
+Cars          2 per train
+Round trip    9 min
+Load          3200 items per car (32 stacks, full)
+Throughput    3555.56 items/min (74.07% of the 4800 maximum)
 ```
 
-Solve for optimal RTD and throughput.
+The same, but with the fewest trains.
+```sh
+$ train-solver --rtd 9 --throughput 3000 --minimize trains
+Goal          at least 3000 items/min, with the fewest trains, then cars
+
+Trains        1
+Cars          9 per train
+Round trip    9 min
+Load          3200 items per car (32 stacks, full)
+Throughput    3200 items/min (14.81% of the 21600 maximum)
+```
+
+Find how much a route can move with one car per train.
+```sh
+$ train-solver --rtd 9 --cars 1
+Goal          most throughput with up to 10 trains of 1 car
+
+Trains        5
+Cars          1 per train
+Round trip    9 min
+Load          3200 items per car (32 stacks, full)
+Throughput    1777.78 items/min (74.07% of the 2400 maximum)
+```
+
+Find the best round trip for an item and belt speed.
 ```sh
 $ train-solver --stack 500 --platform 1560
-minimize cars, minimize trains, minimize rtd, optimal
+Goal          best round trip, with the fewest cars, then trains
 
-1 train
-1 car
-full with 16000 items (32 stacks)
-10 min 42.46 sec per round trip.
-1560 items/min total active rate of platform
-1494.2457 items/min throughput (95.78% platform efficiency)
+Trains        1
+Cars          1 per train
+Round trip    10 min 42.46 sec
+Load          16000 items per car (32 stacks, full)
+Throughput    1494.25 items/min (95.78% of the 1560 maximum)
 ```
 
-Solve with source and sink rates.
+See if a source and sink keep running, and what buffers they need.
 ```sh
 $ train-solver --platform 960 --source 800 --sink 600 --rtd 5
-minimize cars, minimize trains, minimize throughput >= 800.0
+Goal          at least 800 items/min, with the fewest cars, then trains
 
-1 train
-2 cars
-partially filled with 2000 items in 20 stacks (eventually filled)
-5 min 0.0 sec per round trip.
-1920 items/min total active rate of platforms
-1280.0 items/min throughput (66.67% platform efficiency)
+Trains        1
+Cars          2 per train
+Round trip    5 min
+Load          2000 items per car (20 of 32 stacks), full over time
+Throughput    1280 items/min (66.67% of the 1920 maximum)
 
-800.0 items/min source rate (62.5% of throughput)
-source buffer would be full
-800.0 items/min available
-600.0 items/min sink rate (75.0% of available)
-136 items in sink buffers fills after 12.31 sec
+Source        800 items/min, 200 more than the sink takes
+Sink          600 items/min, fully supplied
+  Buffer      136 items per platform to cover docking
 ```
 
 ### Testing
 
 ```sh
+# On Windows, use `python` instead of `python3`.
 python3 -m unittest
 python3 -m unittest tests.test_train_solver.TestMaximizingThroughput.test_max_multiple_trains
 ```
